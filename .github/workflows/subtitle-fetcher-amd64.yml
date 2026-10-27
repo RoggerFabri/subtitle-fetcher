@@ -10,7 +10,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'TODO.md'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
       - 'LICENSE'
       - '.gitignore'
       - '.dockerignore'
@@ -22,7 +22,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'TODO.md'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
       - 'LICENSE'
       - '.gitignore'
       - '.dockerignore'
