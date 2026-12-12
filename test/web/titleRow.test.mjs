@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleRow, coverageSentence } from '../../src/web/js/components/titleRow.js';
 
-// The Title view's markup (rows card, dual fetch bars, dots overlay). title.js
+// The Title view's markup (rows card, sticky fetch bar, dots overlay). title.js
 // and the dialog modules touch the document at import time, so stub just
 // enough of it before the dynamic import — the pattern theme.test.mjs uses.
 const fakeEl = { addEventListener() {} };
@@ -57,19 +57,19 @@ test('title view: one rows card replaces the headed sections', () => {
   assert.match(html, /class="tv-row-label">Matching</);
   assert.match(html, /class="tv-row-label">Details</);
   assert.match(html, /data-action="title\.imdb"/, 'the matching action stays inline in the row');
-  assert.match(html, /data-action="fetch-file"[^>]*data-file="3"/, 'the per-file action stays inline in the row');
+  assert.match(html, /data-action="title\.choose"[^>]*data-file="3"/, 'the movie File row keeps Choose… inline');
+  assert.ok(!html.includes('fetch-file'), 'the title-level Fetch lives only in the sticky foot');
   assert.ok(!html.includes('tv-section'), 'no headed File/Matching/Details sections left');
 });
 
-test('title view: fetch on top and in the sticky bar; none when complete', () => {
+test('title view: one fetch, in the sticky bar; none when complete', () => {
   const html = viewHTML(base, [viewFile], new Set());
-  assert.equal(html.match(/data-action="fetch-title"/g).length, 2, 'top bar and sticky foot both carry it');
-  assert.match(html, /class="tv-head-actions"/);
+  assert.equal(html.match(/data-action="fetch-title"/g).length, 1, 'the sticky foot is the only Fetch');
   assert.match(html, /class="tv-foot"/);
+  assert.ok(!html.includes('tv-head-actions'));
   const done = viewHTML({ ...base, subtitles_count: 1, status: 'complete' }, [viewFile], new Set());
   assert.equal(done.match(/data-action="fetch-title"/g)?.length ?? 0, 0);
   assert.ok(!done.includes('tv-foot'));
-  assert.ok(!done.includes('tv-head-actions'));
 });
 
 test('title view: series keep the episode block below the card, no File row', () => {

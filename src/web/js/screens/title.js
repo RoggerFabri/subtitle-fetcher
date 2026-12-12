@@ -18,7 +18,7 @@ import { icon } from '../icons.js';
 import { apiGetNfo, apiGetArtList, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
 import { groupBySeason, freshFileIds, subtitleSnapshot, filesToShow } from './titleData.js';
 import { artHTML, plotHTML, detailsBitsHTML } from './titleDetails.js';
-import { episodesHTML, fileActions } from './titleFiles.js';
+import { episodesHTML, fileCardActions } from './titleFiles.js';
 import { openPicker } from '../dialogs/picker.js';
 import { openImdbPicker } from '../dialogs/imdb.js';
 import { openPreview } from '../dialogs/preview.js';
@@ -93,15 +93,10 @@ function headHTML(m, isSeries, files, fresh) {
   </header>`;
 }
 
-// The Fetch action, rendered twice while the title is incomplete: once under
-// the header and once in the sticky .tv-foot. Both are hidden exactly when
-// the title is complete.
+// The Fetch action, once per incomplete title, in the sticky .tv-foot (the
+// hero's second copy was removed 2026-12-12: two Fetch buttons, one sheet).
 function fetchButton(m) {
   return `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
-}
-
-function fetchBar(m) {
-  return m.status === 'complete' ? '' : `<div class="tv-head-actions">${fetchButton(m)}</div>`;
 }
 
 function footBar(m) {
@@ -124,7 +119,7 @@ function fileCardRow(m, f, label) {
     ? `<span class="tv-file-sub" title="${esc(sub)}">${esc(middleTruncate(sub, 44))}</span>` : '';
   return rowHTML(label,
     `<span class="tv-file-name" title="${esc(f.name)}">${esc(middleTruncate(f.name, 44))}</span>${subLine}`,
-    fileActions(m, f));
+    fileCardActions(m, f));
 }
 
 function matchingRow(m) {
@@ -187,7 +182,6 @@ export function viewHTML(m, files, fresh) {
     : folderArt.status === 'loading' ? '<div class="tv-art-loading" aria-hidden="true"></div>' : '';
   return `<div class="title-view">
     ${headHTML(m, isSeries, files, fresh)}
-    ${fetchBar(m)}
     ${artSlot}
     ${rowsCardHTML(m, files, resp)}
     ${isSeries ? episodesHTML(m, groups, openSeasons) : ''}

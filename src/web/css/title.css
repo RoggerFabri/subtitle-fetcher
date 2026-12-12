@@ -45,11 +45,9 @@ dialog.sheet--full .title-view {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
   color: var(--dim); font-size: var(--fs-14);
 }
-.tv-head-actions { display: flex; }
-
-/* The sticky Fetch bar: the same fetch-title action as the top bar, hidden
-   exactly when it is. Both hosts (--seat sheet, --seat panel) get the darker
-   --auditorium strip the sheet bar always used. */
+/* The sticky Fetch bar, the sheet's only Fetch button, hidden exactly when
+   the title is complete. Both hosts (--seat sheet, --seat panel) get the
+   darker --auditorium strip the sheet bar always used. */
 .tv-foot {
   position: sticky; bottom: 0;
   margin-top: auto;
