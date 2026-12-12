@@ -23,24 +23,37 @@ make build
 | `make fmt` | Format all Go source files with `gofmt` |
 | `make vet` | Run `go vet` |
 | `make test` | Run `go test ./...` |
+| `make test-web` | Run the web UI unit tests (`node --test test/web/`, Node 20+; not part of `build`) |
+| `make demo` | Generate a fake library (`dev/demo-library.sh`) and serve the UI on it at `:9292`; `DEMO_ARGS=--large` for ~1,100 titles |
+
+Run the binary from the repo root while working on the UI: it then serves `src/web` from disk (with hot reload) instead of the embedded copy.
 
 ## Repository layout
 
 ```text
 src/                   Go source files (package main)
-src/web/               Static frontend
-src/web/index.html     Single-page shell + modal scaffolding
-src/web/style.css      Dark theme styles
-src/web/js/            ES module frontend
-  main.js              Entry point; wires DOM events, exposes window.app
+src/web/               Static frontend (plain ES modules, no build step; embedded via go:embed)
+src/web/index.html     Shell: top bar, bottom tab bar (phones), title panel, toasts, <dialog>s
+src/web/fonts/         Atkinson Hyperlegible Next (OFL), self-hosted
+src/web/css/           tokens.css (design tokens), themes.css (per-theme overrides),
+                       base.css (shared), one file per screen (missing, library, title, picker, settings)
+src/web/js/
+  main.js              Boot: router, screen mounting, hot reload, "/" search shortcut
+  router.js            Hash routes #/missing, #/library, #/title/{id}, #/settings/{section}
+  state.js, events.js  Shared state and a tiny event bus ('data', 'files', 'busy', 'route', 'scan')
+  data.js              Loads report/settings/health/files; summarize()
+  actions.js           data-action click delegation (no inline handlers)
+  fetching.js          fetchTitle/fetchSeason/fetchFile + busy keys
+  scan.js, status.js   Scan polling and the top-bar status area
+  queue.js             "Fetch all missing" queue (2 at a time, auto-stops after 5 empty titles)
+  theme.js             Theme list and switching (theme-boot.js applies it before first paint)
   api.js               All fetch() calls to the backend
-  state.js             Shared mutable state (providerOrder, mediaData, …)
-  utils.js             showToast, shared helpers
-  components/
-    mediaList.js       Library tab rendering
-    settings.js        Provider cards, export/import
-    actions.js         Fetch, delete, scan actions
-    modals.js          Subtitle picker + IMDB picker + NFO viewer
+  utils.js, icons.js   esc(), toast(), formatters; inline SVG icons
+  components/          captionStrip, titleRow, dialog
+  screens/             missing, library (+ libraryFilters), title (+ titleData), settings (+ settingsModel), setup
+  dialogs/             picker, imdb, preview
+test/web/              node --test unit tests for the DOM-free modules
+dev/demo-library.sh    Fake library generator used by `make demo`
 data/                  Runtime data (gitignored)
   subtitles.db         SQLite database
 Dockerfile
@@ -113,7 +126,7 @@ During a scan, if the media folder has an `.nfo`, its IMDB id (from `<imdbid>` /
 
 ### New-since-last-seen detection
 
-Both `upsertMedia` and `upsertFile` write `added_at` only on the initial INSERT (never in the `ON CONFLICT` update), so it records when an entry first appeared — via either the scanner or the fsnotify watcher, since both funnel through those helpers. A `library_seen_at` timestamp in `settings` is the "seen up to here" pointer, seeded to now on first migration (so a pre-existing library — whose rows have an empty `added_at` after the `ALTER TABLE` — is never flagged; only genuinely new additions afterward are). `/api/report` computes `is_new` (media added after the pointer) and `new_episodes` (count of files added after it) with a lexical `added_at > library_seen_at` compare (safe because timestamps are fixed-format RFC3339 Zulu). The frontend renders a NEW badge / "+N new" sub-badge, a header "N new" count, a Recently Added strip, and a "New first" sort option; **Mark all seen** (`POST /api/seen`) advances the pointer to now, clearing the NEW markers. On a brand-new (empty) DB the first scan flags the whole library once — a one-time baseline the user clears with Mark all seen.
+Both `upsertMedia` and `upsertFile` write `added_at` only on the initial INSERT (never in the `ON CONFLICT` update), so it records when an entry first appeared — via either the scanner or the fsnotify watcher, since both funnel through those helpers. A `library_seen_at` timestamp in `settings` is the "seen up to here" pointer, seeded to now on first migration (so a pre-existing library — whose rows have an empty `added_at` after the `ALTER TABLE` — is never flagged; only genuinely new additions afterward are). `/api/report` computes `is_new` (media added after the pointer) and `new_episodes` (count of files added after it) with a lexical `added_at > library_seen_at` compare (safe because timestamps are fixed-format RFC3339 Zulu). The frontend shows a "New" / "+N new episodes" marker on title rows, a Library banner counting titles with new files (with "Show them" and **Mark all as seen**), and "Recently added" / "New first" sorts; **Mark all as seen** (`POST /api/seen`) advances the pointer to now, clearing the markers. On a brand-new (empty) DB the first scan flags the whole library once — a one-time baseline the user clears with Mark all seen.
 
 ### Key API routes
 

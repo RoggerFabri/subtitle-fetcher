@@ -43,7 +43,7 @@ open it for: **see what has no subtitles and fix it.**
   needs data the API lacks, the UI does without it.
 - Authentication, multi-user, credential storage changes (README already warns; project is
   self-hosted on a trusted network).
-- Light theme, i18n, PWA/offline, README screenshots.
+- i18n, PWA/offline, README screenshots.
 - New product features beyond reshuffling existing ones, with one exception: "Fetch all
   missing" (on the TODO list), done client-side by queueing the existing per-title endpoint.
 
@@ -292,6 +292,34 @@ Body line-height 1.5, max line length ~70ch.
   secondary line.
 - No monospace "data label" face despite the timecode theme; tabular figures do the job.
 
+## Themes (added 2026-12-12 at Rogger's request)
+
+Rogger asked for several themes the user can choose from, light and dark, with variants of
+each. Choices made by the designer:
+
+| Theme | Kind | auditorium | seat | aisle | projector | dim | caption | cue-miss |
+|---|---|---|---|---|---|---|---|---|
+| Cinema (default) | dark | `#231A28` | `#30253A` | `#4A3D53` | `#F1ECE4` | `#A99FAE` | `#F2CF3B` | `#FF8C7A` |
+| Ink | dark | `#121A26` | `#1B2636` | `#2E3D52` | `#EEF1F5` | `#9AA7B8` | `#F2CF3B` | `#FF8C7A` |
+| Black (for OLED phones) | dark | `#000000` | `#141414` | `#333333` | `#F5F5F5` | `#A3A3A3` | `#F2CF3B` | `#FF8C7A` |
+| Daylight | light | `#F2F0F5` | `#FFFFFF` | `#D3CCDA` | `#231A28` | `#5E5566` | `#8A6100` | `#B3261E` |
+| High contrast | light | `#FFFFFF` | `#F0F0F0` | `#767676` | `#000000` | `#3A3A3A` | `#6B4700` | `#A30000` |
+
+Plus **Match my device**: Cinema or Daylight, following `prefers-color-scheme`. It is the
+default for a browser that has never chosen a theme.
+
+Every pair used for text passes WCAG AA (checked: text ≥ 12.3:1, dim ≥ 5.7:1, caption on
+light ≥ 4.9:1, cue-miss ≥ 6.4:1). Light themes use a dark amber for "has subtitle"
+because yellow on white fails contrast. The Missing hero keeps real-subtitle styling in every
+theme: yellow text with a black outline on a dark letterbox band, using two theme-independent
+tokens `--subtitle` (`#F2CF3B`) and `--letterbox` (`#120D14`).
+
+The choice is per browser (`localStorage`), applied before first paint so the page never
+flashes the wrong theme, and it lives in a new Settings section **Appearance**. Each option is
+a radio card with a small preview of that theme (background, a title line, a caption strip).
+Picking one applies immediately; there is nothing to save. `<meta name="theme-color">`
+follows the theme.
+
 ## Code structure
 
 ```
@@ -337,7 +365,7 @@ scoped under the screen root class to avoid cross-file specificity fights; token
 - Missing is the home screen.
 - Text-first lists, art only in the Title view (sparse posters, no list art API).
 - Fetch-all runs in the browser tab, two titles at a time.
-- Dark theme only; aubergine/projector/caption-yellow palette; Atkinson Hyperlegible Next.
+- Aubergine/projector/caption-yellow palette as the default theme; Atkinson Hyperlegible Next.
 - Reorder providers with buttons, not drag-and-drop.
 - Fetch-all quota warning and auto-stop after 5 empty titles in a row.
 - Fetch errors use generic copy; per-file reasons stay in server logs (no API change).

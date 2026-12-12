@@ -3,7 +3,7 @@
 ## High priority
 
 - [x] **Watcher polling fallback** — inotify does not work over SMB/NFS (NAS mounts). Add a configurable polling interval (e.g. every 30 min) that scans for new files without subtitles, making auto-fetch actually useful for network-mounted libraries.
-- [ ] **Bulk "Fetch All Missing"** — a single button to queue every file across the whole library that lacks a subtitle, respecting the worker semaphore. Currently requires clicking per media item.
+- [x] **Bulk "Fetch All Missing"** — the Missing screen's "Fetch all missing" queues every incomplete title, two at a time, from the browser tab.
 - [ ] **Subtitle language preference** — allow users to set a preferred language (+ optional fallback). Currently hardcoded to English, making the service unusable for non-English libraries.
 
 ## UI improvements

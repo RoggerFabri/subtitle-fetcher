@@ -26,15 +26,15 @@ go build -o subtitle-fetcher ./src
 ./subtitle-fetcher --serve <root> [--port 8080]
 ```
 
-Starts an HTTP server at `http://localhost:8080`. The UI lets you:
+Starts an HTTP server at `http://localhost:8080`. The UI works on desktop and phone and has three sections:
 
-- Scan the library for video files and subtitle coverage
-- Browse movies and series with per-episode status
-- Fetch missing subtitles from multiple providers (auto or interactive picker)
-- Manage subtitle provider credentials and priority order
-- Set and override IMDB IDs per title for more accurate results
-- Delete subtitle sidecars
-- Export/import all settings and IMDB IDs as JSON
+- **Missing** (home): everything that has no subtitles yet, with **Fetch all missing** (two titles at a time; it stops by itself when providers keep finding nothing, e.g. when a daily download limit runs out). A fresh install shows a two-step setup instead: add a provider, scan the library.
+- **Library**: every movie and series with its subtitle coverage, search (`/` focuses it), and filters for type, coverage, IMDb id, NFO and new arrivals.
+- **Settings**: providers (order, keys, connection test), library tools (scan, auto-scan schedule, parallel downloads, TMDB key, find IMDb ids, download details), backup (export/import), and appearance.
+
+Opening a title shows its seasons and episodes, lets you fetch, pick a specific subtitle from every provider, preview or delete a subtitle, set the IMDb id, and see NFO details and artwork.
+
+Themes: Cinema, Ink and Black (dark), Daylight and High contrast (light), or Match my device. The choice is stored per browser.
 
 State is persisted in `data/subtitles.db` (SQLite) relative to the binary. Override the directory with the `DB_PATH` environment variable.
 
@@ -45,6 +45,15 @@ State is persisted in `data/subtitles.db` (SQLite) relative to the binary. Overr
 ```
 
 Walks `<root>` recursively, records every video file and its subtitle status in the database, then exits. Useful for updating the database without starting the web server.
+
+## Working on the UI
+
+The frontend is plain HTML, CSS and ES modules in `src/web/` with no build step. Run the binary from the repo root and it serves `src/web` from disk with hot reload.
+
+```
+make demo       # fake library + server on http://localhost:9292 (DEMO_ARGS=--large for ~1,100 titles)
+make test-web   # web unit tests, needs Node 20+
+```
 
 ## Docker
 

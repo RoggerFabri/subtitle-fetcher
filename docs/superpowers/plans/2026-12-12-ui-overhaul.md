@@ -17,7 +17,7 @@
 - Node is a test-only dependency: tests live in `test/web/*.test.mjs`, run with `make test-web` (`node --test test/web/`). `make build` must not need Node.
 - Modules imported by tests must not touch `document`/`window` at import time.
 - Every string from the API reaches HTML through `esc()` (from `js/utils.js`) or `textContent`. No inline `onclick`/`oninput` attributes, no `window.app`. Clicks go through `data-action` delegation (`js/actions.js`).
-- Colors only via tokens in `css/tokens.css`; no raw hex elsewhere. Tokens: `--auditorium #231A28`, `--seat #30253A`, `--aisle #4A3D53`, `--projector #F1ECE4`, `--dim #A99FAE`, `--caption #F2CF3B`, `--cue-miss #FF8C7A`.
+- Colors only via tokens in `css/tokens.css` (and per-theme overrides in `css/themes.css`, Task 7); no raw hex elsewhere except theme swatch/meta data in `js/theme.js`. Never assume a dark background: anything drawn must use tokens so all five themes work. Tokens: `--auditorium #231A28`, `--seat #30253A`, `--aisle #4A3D53`, `--projector #F1ECE4`, `--dim #A99FAE`, `--caption #F2CF3B`, `--cue-miss #FF8C7A`.
 - Type: Atkinson Hyperlegible Next, weights 400/600/700; scale 14 / 16 / 20 / 25 / hero `clamp(31px, 5vw, 48px)`; body line-height 1.5; `tabular-nums` for counts; no monospace face; sentence case; no all-caps labels; no `' · '` joined meta strings; no `→` appended to buttons.
 - One radius `--radius: 8px` for interactive surfaces; phone sheets `16px` top corners. Rows separated by space + hairline (`--aisle`), not boxed cards.
 - Breakpoints: `< 720px` phone (bottom tab bar, full-screen sheets); `≥ 720px` top nav; Title view is a right panel (560px) at `≥ 1024px`, a full-screen sheet below.
@@ -230,6 +230,34 @@ Screen behaviour (spec §Settings):
 - [ ] **Step 3:** Implement; link CSS.
 - [ ] **Step 4:** `make test-web` passes; browser on demo at 1440 and 390: enter a fake SubDL key → dirty bar → Save → reload page → value persists; reorder persists; Test shows an error line for a fake key; export downloads; import of that file succeeds; first-run checklist on Missing ticks `Add a subtitle provider` once a provider is configured and enabled.
 - [ ] **Step 5:** Commit `feat(ui): settings with providers, library tools and backup`.
+
+---
+
+### Task 7: Themes (added at Rogger's request; runs after Task 5)
+
+**Files:** Create `src/web/css/themes.css`, `src/web/js/theme.js`, `src/web/js/theme-boot.js`, `test/web/theme.test.mjs`. Modify `src/web/css/tokens.css` (add `--subtitle: #F2CF3B; --letterbox: #120D14;` to `:root`), `src/web/css/base.css` (`.subtitle-text` color → `var(--subtitle)`), `src/web/css/missing.css` (hero band background → `var(--letterbox)`), `src/web/index.html` (`<script src="js/theme-boot.js"></script>` as the first child of `<head>` after the meta tags, before stylesheets; `<link rel="stylesheet" href="css/themes.css">` right after tokens.css), `src/web/js/router.js` (`SETTINGS_SECTIONS` gains `'appearance'`), `test/web/router.test.mjs` (`#/settings/appearance` case), `src/web/js/screens/settings.js` + `src/web/css/settings.css` (new Appearance section).
+
+**Interfaces:** Produces:
+- `theme.js` (pure except `applyTheme`):
+  - `THEMES` = ordered list `[{id:'system', label:'Match my device', kind:null}, {id:'cinema', label:'Cinema', kind:'dark'}, {id:'ink', label:'Ink', kind:'dark'}, {id:'black', label:'Black', kind:'dark', note:'Saves battery on OLED phones.'}, {id:'daylight', label:'Daylight', kind:'light'}, {id:'contrast', label:'High contrast', kind:'light'}]`, each concrete theme also carrying `meta` = its auditorium hex (for `<meta name="theme-color">`) and `swatch` = `{bg, surface, text, caption}` hexes for the preview card.
+  - `THEME_KEY = 'sf.theme'`.
+  - `resolveTheme(pref: string|null, prefersDark: boolean): string` — unknown/missing pref → `'system'`; `'system'` → `prefersDark ? 'cinema' : 'daylight'`; otherwise the pref.
+  - `readPref(storage): string` (default `'system'`; storage errors → `'system'`), `writePref(storage, id)`.
+  - `applyTheme(pref)`: resolves with `matchMedia('(prefers-color-scheme: dark)')`, sets `document.documentElement.dataset.theme` (omit/`'cinema'` both fine — `:root` is Cinema), sets `meta[name=theme-color]` content, stores nothing. `watchSystemTheme()` re-applies on `prefers-color-scheme` change while the pref is `'system'`.
+- `theme-boot.js`: classic (non-module) script, no imports, ~15 lines: reads `localStorage['sf.theme']` in try/catch, resolves exactly like `resolveTheme`, sets `document.documentElement.dataset.theme`. It runs before CSS so there is no flash. (It duplicates the tiny resolve rule on purpose because modules load after first paint; the test asserts both agree.)
+- `themes.css`: one block per non-default theme, `:root[data-theme="ink"] { … }` etc., setting `--auditorium --seat --aisle --projector --dim --caption --cue-miss` to the spec's table values and `color-scheme: light` for `daylight` and `contrast`. Cinema stays in `tokens.css` `:root`. Values (exact):
+  - ink: `#121A26 #1B2636 #2E3D52 #EEF1F5 #9AA7B8 #F2CF3B #FF8C7A`
+  - black: `#000000 #141414 #333333 #F5F5F5 #A3A3A3 #F2CF3B #FF8C7A`
+  - daylight: `#F2F0F5 #FFFFFF #D3CCDA #231A28 #5E5566 #8A6100 #B3261E`
+  - contrast: `#FFFFFF #F0F0F0 #767676 #000000 #3A3A3A #6B4700 #A30000`
+  (order: auditorium, seat, aisle, projector, dim, caption, cue-miss). Derived tokens (`--seat-hover`, `--bar-off`, `--scrim`) already derive from these via `color-mix` and need no per-theme value.
+- Settings → **Appearance** section (nav label `Appearance`, route `#/settings/appearance`): heading `Appearance`, line `Choose how subtitle-fetcher looks in this browser.`; a radio group (`role="radiogroup"`, real `<input type="radio" name="theme">` inside `<label class="theme-card">`) with one card per `THEMES` entry: preview swatch (a small box in the theme's bg with a surface strip, a text line and four caption segments, colors from `swatch` as inline `style` custom properties — this is data, not styling, so inline `style="--bg:…"` is allowed here), label, kind word (`Dark` / `Light` / for system `Follows your device setting`), note when present. Changing the radio calls `writePref` + `applyTheme` immediately; it does NOT touch the settings draft or the unsaved-changes bar. Cards: 2 columns on phone, 3 on desktop.
+
+- [ ] **Step 1: Failing tests** `theme.test.mjs`: `resolveTheme(null,true)` `'cinema'`; `(null,false)` `'daylight'`; `('system',false)` `'daylight'`; `('bogus',true)` `'cinema'`; `('ink',false)` `'ink'`; `readPref` with a throwing storage → `'system'`; every non-system theme id has a `:root[data-theme="<id>"]` block in `src/web/css/themes.css` except `cinema` (read the file with `fs`); `theme-boot.js` resolves the same as `resolveTheme` for each THEMES id × prefersDark (evaluate the boot script with `vm` against fake `localStorage`, `matchMedia`, `document.documentElement`). Router test: `#/settings/appearance` → section `appearance`.
+- [ ] **Step 2:** `make test-web` → FAIL.
+- [ ] **Step 3:** Implement; wire `applyTheme(readPref(localStorage))` + `watchSystemTheme()` from `main.js` at startup (one import line + one call).
+- [ ] **Step 4:** `make test-web` passes; controller browser-checks every theme on Missing, Library, Title and Settings at 1440 and 390.
+- [ ] **Step 5:** Commit `feat(ui): selectable light and dark themes`.
 
 ---
 
