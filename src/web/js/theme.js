@@ -46,7 +46,8 @@ export function writePref(storage, id) {
 export function applyTheme(pref) {
   const theme = resolveTheme(pref, matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]').setAttribute('content', THEMES.find(t => t.id === theme).meta);
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEMES.find(t => t.id === theme).meta);
 }
 
 // While the preference is 'system', an OS theme switch re-resolves live.

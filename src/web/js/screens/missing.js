@@ -74,11 +74,10 @@ function renderQueueStatus() {
 }
 
 function rowHtml(m) {
-  const html = titleRow(m);
-  if (m.type === 'series') return html;
+  if (m.type === 'series') return titleRow(m);
   // Movies get a secondary Choose… next to Fetch, for picking a subtitle by hand.
   const choose = `<button type="button" class="button button--quiet" data-action="missing.choose" data-id="${m.id}">Choose…</button>`;
-  return html.replace(/<\/div>\s*<\/article>$/, `${choose}</div>\n</article>`);
+  return titleRow(m, { secondary: choose });
 }
 
 function setupList(steps) {

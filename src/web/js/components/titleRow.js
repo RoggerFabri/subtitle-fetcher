@@ -18,7 +18,7 @@ function newMarker(m) {
 }
 
 // One row of the Missing and Library lists. Pure: returns HTML.
-export function titleRow(m, { action = true, showNew = true } = {}) {
+export function titleRow(m, { action = true, showNew = true, secondary = '' } = {}) {
   const isSeries = m.type === 'series';
   const year = isSeries && m.year ? ` <span class="title-year">${esc(m.year)}</span>` : '';
   const button = action && m.status !== 'complete'
@@ -30,6 +30,6 @@ export function titleRow(m, { action = true, showNew = true } = {}) {
     <p class="title-row-meta"><span>${isSeries ? 'Series' : 'Movie'}</span><span>${coverageSentence(m)}</span>${showNew ? newMarker(m) : ''}</p>
   </div>
   ${captionStrip({ total: m.total_count || 0, withSubs: m.subtitles_count || 0 })}
-  <div class="title-row-actions">${button}</div>
+  <div class="title-row-actions">${button}${secondary}</div>
 </article>`;
 }

@@ -112,7 +112,7 @@ function chipsHTML() {
       : (label[filters[key]] || '');
     if (text) chips.push(`<button type="button" class="lib-chip" data-key="${key}" aria-label="Remove ${esc(text)} filter">${esc(text)}${icon('close')}</button>`);
   }
-  return chips.length ? `<div class="lib-chips" aria-label="Active filters">${chips.join('')}</div>` : '';
+  return chips.length ? `<div class="lib-chips" role="group" aria-label="Active filters">${chips.join('')}</div>` : '';
 }
 
 function bannerHTML() {

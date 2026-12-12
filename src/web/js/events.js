@@ -1,6 +1,6 @@
 // Tiny event bus. Screens subscribe to state changes instead of calling each other.
 // Events: 'data' (report/settings/health changed), 'files' (mediaId), 'route',
-// 'busy' (busy key), 'scan', 'queue'.
+// 'busy' (busy key), 'scan'.
 const listeners = new Map();
 
 export function on(name, fn) {
