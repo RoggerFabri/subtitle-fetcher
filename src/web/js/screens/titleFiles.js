@@ -15,8 +15,7 @@ export function fileActions(m, f) {
     <button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;
 }
 
-// The movie card's File row: the title-level Fetch lives in the sticky foot
-// bar (one Fetch per sheet), so a missing file only gets Choose… here.
+// The title header handles Fetch; missing movie files only need Choose… here.
 export function fileCardActions(m, f) {
   if (f.has_subtitle) return fileActions(m, f);
   return `<button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;

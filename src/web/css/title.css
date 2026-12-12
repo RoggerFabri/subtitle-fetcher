@@ -2,22 +2,8 @@
    it) and a full-screen sheet below. Scoped to .title-view; colours come only
    from tokens so light themes work unchanged. */
 
-/* Flex column, not grid: the sticky .tv-foot needs a containing block that
-   spans the whole scroll (a grid item's is its own area, which makes sticky
-   inert), in the sheet — where the view itself scrolls — and in the panel,
-   where #title-panel scrolls. Margins replace the old grid gap. */
-.title-view {
-  /* Column so .tv-foot's auto margin pins it to the bottom of the scroll
-     box even when the content is shorter than the viewport. */
-  display: flex;
-  flex-direction: column;
-  padding: var(--s-4) var(--s-4) var(--s-7);
-}
-.title-view > * + * { margin-top: var(--s-5); }
-
-/* The panel scrolls in .title-panel; give the view the panel's height so
-   the foot bar rests at its bottom on short titles. */
-.title-panel .title-view { min-height: 100%; }
+.title-view { padding: 0 var(--s-4) var(--s-7); }
+.title-view > * + :not(.tv-status) { margin-top: var(--s-5); }
 
 /* In the sheet at 720-1023px the dialog is a flex column and the view is
    its scroller; below 720px the dialog scrolls instead (end of this file),
@@ -27,14 +13,21 @@ dialog.sheet--full .title-view {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: var(--s-3) var(--s-4) var(--s-8);
+  padding-bottom: var(--s-8);
 }
 
 /* ---------- Header ---------- */
 
-.tv-head { display: grid; gap: var(--s-2); }
-.tv-head-top { display: flex; align-items: flex-start; gap: var(--s-2); }
-.tv-close { flex: none; }
+/* Only this row sticks. Keep it a direct child of the full scrolling view. */
+.tv-head {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: var(--s-2);
+  padding-block: max(var(--s-2), env(safe-area-inset-top)) var(--s-2);
+  background: var(--seat);
+}
+.tv-head button { flex: none; }
+.tv-head .button { padding-inline: var(--s-3); }
+.tv-status { display: grid; gap: var(--s-2); }
 .tv-name {
   flex: 1; min-width: 0;
   font-size: var(--fs-25); font-weight: 700;
@@ -45,28 +38,9 @@ dialog.sheet--full .title-view {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
   color: var(--dim); font-size: var(--fs-14);
 }
-/* The sticky Fetch bar, the sheet's only Fetch button, hidden exactly when
-   the title is complete. Both hosts (--seat sheet, --seat panel) get the
-   darker --auditorium strip the sheet bar always used. */
-.tv-foot {
-  position: sticky; bottom: 0;
-  margin-top: auto;
-  display: flex;
-  background: var(--auditorium);
-  border-top: 1px solid var(--aisle);
-  padding: var(--s-2) 0;
-}
-
-/* With a foot bar the sheet drops its 64px bottom padding so the bar rests
-   flush, same as the panel; titles without a bar keep the padding. */
-dialog.sheet--full .title-view:has(.tv-foot) { padding-bottom: 0; }
-
-/* Mobile header: the name, then kind · coverage · strip as one dim line.
-   .tv-head drops to block so the inline-level rows can share a line box
-   (grid and flex would blockify them back apart). */
+/* On phones, kind, coverage and strip share a line below the title. */
 @media (max-width: 719px) {
-  .tv-head { display: block; }
-  .tv-head-top { margin-bottom: var(--s-2); }
+  .tv-status { display: block; }
   .tv-name { font-size: var(--fs-20); }
   .tv-meta { display: inline-flex; }
   .tv-coverage { display: inline; color: var(--dim); font-size: var(--fs-14); }
@@ -270,12 +244,7 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   overflow-y: auto;
 }
 
-/* Below 720px the dialog itself is the one scroller: iOS Safari will not
-   touch-scroll the nested flex scroller inside the 100dvh dialog (dead
-   sheet, reported from an iPhone 2026-12-12). The view grows to fill the
-   dialog so the foot bar's auto margin still rests it at the bottom; the
-   sticky bar pins to the dialog's scrollport the same. Lives here, not in
-   base.css, because title.css loads after it and would otherwise win. */
+/* iOS Safari needs the dialog itself to scroll, not a nested flex child. */
 @media (max-width: 719px) {
   dialog.sheet--full {
     overflow-y: auto;

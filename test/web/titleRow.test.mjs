@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleRow, coverageSentence } from '../../src/web/js/components/titleRow.js';
 
-// The Title view's markup (rows card, sticky fetch bar, dots overlay). title.js
+// The Title view's markup (rows card, header actions, dots overlay). title.js
 // and the dialog modules touch the document at import time, so stub just
 // enough of it before the dynamic import — the pattern theme.test.mjs uses.
 const fakeEl = { addEventListener() {} };
@@ -58,18 +58,22 @@ test('title view: one rows card replaces the headed sections', () => {
   assert.match(html, /class="tv-row-label">Details</);
   assert.match(html, /data-action="title\.imdb"/, 'the matching action stays inline in the row');
   assert.match(html, /data-action="title\.choose"[^>]*data-file="3"/, 'the movie File row keeps Choose… inline');
-  assert.ok(!html.includes('fetch-file'), 'the title-level Fetch lives only in the sticky foot');
+  assert.ok(!html.includes('fetch-file'), 'the movie File row must not duplicate Fetch');
   assert.ok(!html.includes('tv-section'), 'no headed File/Matching/Details sections left');
 });
 
-test('title view: one fetch, in the sticky bar; none when complete', () => {
-  const html = viewHTML(base, [viewFile], new Set());
-  assert.equal(html.match(/data-action="fetch-title"/g).length, 1, 'the sticky foot is the only Fetch');
-  assert.match(html, /class="tv-foot"/);
-  assert.ok(!html.includes('tv-head-actions'));
-  const done = viewHTML({ ...base, subtitles_count: 1, status: 'complete' }, [viewFile], new Set());
-  assert.equal(done.match(/data-action="fetch-title"/g)?.length ?? 0, 0);
-  assert.ok(!done.includes('tv-foot'));
+function assertHeaderFetch(html) {
+  assert.equal(html.match(/data-action="fetch-title"/g)?.length, 1);
+  const header = html.match(/<header\b[^>]*>([\s\S]*?)<\/header>/)?.[1];
+  assert.match(header, /data-action="title\.close"/);
+  assert.match(header, /<\/h2>\s*<button [^>]*data-action="fetch-title" data-id="7">Fetch<\/button>/);
+}
+
+test('title view: one Fetch beside the title, none when complete', () => {
+  assertHeaderFetch(viewHTML(base, [viewFile], new Set()));
+  const done = viewHTML({ ...base, subtitles_count: 1, status: 'complete' }, [{ ...viewFile, has_subtitle: true }], new Set());
+  assert.doesNotMatch(done, /data-action="fetch-title"/);
+  assert.match(done, /data-action="title\.close"/);
 });
 
 test('title view: series keep the episode block below the card, no File row', () => {
@@ -82,7 +86,9 @@ test('title view: series keep the episode block below the card, no File row', ()
   assert.match(html, /<h3>Episodes<\/h3>/);
   assert.ok(html.indexOf('class="tv-rows"') < html.indexOf('Episodes'), 'the card comes first');
   assert.ok(!html.includes('>File</span>'), 'series files live in the season rows, not the card');
+  assertHeaderFetch(html);
   assert.match(html, /data-action="fetch-season"/);
+  assert.match(html, /data-action="fetch-file"/);
 });
 
 test('title view: the dots overlay sits inside the art frame', () => {

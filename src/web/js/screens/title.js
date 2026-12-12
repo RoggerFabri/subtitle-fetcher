@@ -1,5 +1,5 @@
-// The Title view: header, a rows card (file, matching, details, plot), the
-// series episode block, and the Fetch button at the top and in a sticky bar.
+// The Title view: sticky title and actions, coverage, artwork, a rows card
+// (file, matching, details, plot), and the series episode block.
 // It is a right-hand panel (≥ 1024px) over the list, or a full-screen sheet
 // below, opening over the screen it came from. Closing always goes through
 // the router (closeTitle), so history and the underlying screen's scroll
@@ -82,25 +82,18 @@ function headHTML(m, isSeries, files, fresh) {
   const strip = files
     ? fileStrip(files, { fresh })
     : captionStrip({ total: m.total_count || 0, withSubs: m.subtitles_count || 0 });
+  const fetch = m.status === 'complete' ? ''
+    : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
   return `<header class="tv-head">
-    <div class="tv-head-top">
-      <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close">${icon(mode === 'panel' ? 'close' : 'back')}</button>
-      <h2 class="tv-name">${esc(m.name)}</h2>
-    </div>
+    <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close">${icon(mode === 'panel' ? 'close' : 'back')}</button>
+    <h2 class="tv-name">${esc(m.name)}</h2>
+    ${fetch}
+  </header>
+  <div class="tv-status">
     <p class="tv-meta">${meta.join('')}</p>
     <p class="tv-coverage">${esc(coverageSentence(m))}</p>
     <div class="tv-strip">${strip}</div>
-  </header>`;
-}
-
-// The Fetch action, once per incomplete title, in the sticky .tv-foot (the
-// hero's second copy was removed 2026-12-12: two Fetch buttons, one sheet).
-function fetchButton(m) {
-  return `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
-}
-
-function footBar(m) {
-  return m.status === 'complete' ? '' : `<div class="tv-foot">${fetchButton(m)}</div>`;
+  </div>`;
 }
 
 // One card row: label left, value right, trailing actions. Rows without
@@ -185,7 +178,6 @@ export function viewHTML(m, files, fresh) {
     ${artSlot}
     ${rowsCardHTML(m, files, resp)}
     ${isSeries ? episodesHTML(m, groups, openSeasons) : ''}
-    ${footBar(m)}
   </div>`;
 }
 
