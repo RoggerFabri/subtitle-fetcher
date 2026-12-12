@@ -58,7 +58,7 @@ function rawHTML(raw, open) {
 
 export function detailsHTML(id, nfo, artIndex, rawOpen = false) {
   const data = nfo?.data;
-  if (!data) return rawHTML(nfo?.raw || ''); // unparseable NFO: still offer the raw file
+  if (!data) return rawHTML(nfo?.raw || '', rawOpen); // unparseable NFO: still offer the raw file
   const rows = facts(data);
   const genres = data.genres?.length ? `<p class="tv-genres">${esc(data.genres.join(', '))}</p>` : '';
   return `${artHTML(id, nfo.art || [], artIndex)}

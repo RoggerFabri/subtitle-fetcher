@@ -210,7 +210,9 @@ function onData() {
   if (findMedia(openId) && !state.filesById.has(openId) && !loadingFiles) {
     const id = openId;
     loadingFiles = true;
-    loadFiles(id).catch(() => {}).finally(() => { loadingFiles = false; });
+    loadFiles(id)
+      .catch((err) => toast(`Couldn't refresh the file list. ${err?.message || ''}`.trim(), { type: 'error' }))
+      .finally(() => { loadingFiles = false; });
   }
 }
 
@@ -277,6 +279,8 @@ async function deleteSubtitle(el) {
   // The delete is done; a failed refresh reports itself and must not read as one.
   await refreshReport();
   if (openId !== null) await loadFiles(openId, { force: true }).catch(() => {});
+  // Both refreshes can fail silently; without this the button stays busy forever.
+  setBusy(el, false);
 }
 
 export function openTitle(id) {
