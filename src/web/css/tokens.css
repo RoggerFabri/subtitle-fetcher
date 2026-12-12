@@ -59,7 +59,7 @@
   /* Shape and layout */
   --radius: 8px;
   --radius-sheet: 16px;
-  --content-max: 1100px;
+  --content-max: 1600px;
   --gutter: var(--s-5);
   --topbar-h: 60px;
   --tabbar-h: 64px;
