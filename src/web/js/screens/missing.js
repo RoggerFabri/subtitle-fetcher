@@ -33,8 +33,22 @@ let queue = null;      // the running fetch-all queue, if any
 let running = false;
 let pending = false;   // a fetch-all is at the confirm/quota stage
 let stopping = false;  // Stop was pressed; in-flight titles finish
-let progress = { done: 0, total: 0, downloaded: 0 };
+let progress = { done: 0, total: 0, downloaded: 0, activeIds: [], doneIds: [] };
+let queueIds = [];        // the queue's own id list — marks come from here only
+const NO_MARKS = { queued: new Set(), active: new Set() };
 const grid = createLazyGrid();    // lazy-reveal bookkeeping for the card views
+
+// Which queue ids are in flight and which are still waiting. Pure and
+// set-based: the queue completes out of order, so positions mean nothing, and
+// ids outside the queue's own list are ignored — a title fetched by hand can
+// never corrupt the marks.
+export function marksFor(ids, doneIds, activeIds) {
+  const known = new Set(ids);
+  const done = new Set(doneIds.filter(id => known.has(id)));
+  const active = new Set(activeIds.filter(id => known.has(id)));
+  const queued = new Set(ids.filter(id => !done.has(id) && !active.has(id)));
+  return { queued, active };
+}
 
 function readType() {
   try {
@@ -79,21 +93,23 @@ function renderQueueStatus() {
   });
 }
 
-function rowHtml(m) {
-  if (m.type === 'series') return titleRow(m);
+function rowHtml(m, mark = '') {
+  if (m.type === 'series') return titleRow(m, { mark });
   // Movies get a secondary Choose… next to Fetch, for picking a subtitle by hand.
   const choose = `<button type="button" class="button button--quiet" data-action="missing.choose" data-id="${m.id}">Choose…</button>`;
-  return titleRow(m, { secondary: choose });
+  return titleRow(m, { secondary: choose, mark });
 }
 
 // The list area for the current view. Posters, banners and overview get the
-// fetch-action grids; every other view gets the rows list.
-function listView(items) {
+// fetch-action grids; every other view gets the rows list. While a queue runs,
+// each row/card carries is-fetching (in flight) or is-queued (waiting).
+function listView(items, marks) {
   const view = currentView();
-  if (view === 'posters') return postersHTML(items, { actions: 'fetch' });
-  if (view === 'banners') return bannersHTML(items, { actions: 'fetch' });
-  if (view === 'overview') return overviewHTML(items, { actions: 'fetch' });
-  return `<div class="title-list">${items.map(rowHtml).join('')}</div>`;
+  const markFor = (m) => (marks.active.has(m.id) ? 'is-fetching' : marks.queued.has(m.id) ? 'is-queued' : '');
+  if (view === 'posters') return postersHTML(items, { actions: 'fetch', markFor });
+  if (view === 'banners') return bannersHTML(items, { actions: 'fetch', markFor });
+  if (view === 'overview') return overviewHTML(items, { actions: 'fetch', markFor });
+  return `<div class="title-list">${items.map(m => rowHtml(m, markFor(m))).join('')}</div>`;
 }
 
 function setupList(steps) {
@@ -141,13 +157,14 @@ async function fetchAll() {
 
   running = true;
   stopping = false;
-  progress = { done: 0, total: ids.length, downloaded: 0 };
+  queueIds = ids;
+  progress = { done: 0, total: ids.length, downloaded: 0, activeIds: [], doneIds: [] };
   renderQueueStatus();
   queue = createQueue({
     ids,
     run: (id) => fetchTitle(id, { quiet: true }),
     onProgress: (p) => {
-      progress = { done: p.done, total: p.total, downloaded: p.downloaded };
+      progress = { done: p.done, total: p.total, downloaded: p.downloaded, activeIds: p.activeIds, doneIds: p.doneIds };
       renderQueueStatus();
       update();
     },
@@ -156,6 +173,7 @@ async function fetchAll() {
   const res = await queue.start();
   running = false;
   queue = null;
+  queueIds = [];
   clearStatus('queue');
   update();
   if (res.stoppedReason === 'empty') {
@@ -238,7 +256,7 @@ export function update() {
   const below = missingFiles > 0
     ? `${filterRow}
        ${items.length > 0
-         ? listView(items)
+         ? listView(items, running ? marksFor(queueIds, progress.doneIds, progress.activeIds) : NO_MARKS)
          : `<p class="lead missing-empty">${type === 'series' ? 'No series' : 'No movies'} are missing subtitles.</p>`}`
     : filterRow;
   root.innerHTML = `<div class="missing-hero">${hero}</div>${below}`;

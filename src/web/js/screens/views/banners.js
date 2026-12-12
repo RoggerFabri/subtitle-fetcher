@@ -18,7 +18,8 @@ function cardHTML(m, opts) {
   const fetch = opts?.actions === 'fetch' && m.status !== 'complete'
     ? `<button type="button" class="button button--small button--primary view-card-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
     : '';
-  return `<article class="view-card view-card--banner" data-id="${m.id}">
+  const mark = opts?.markFor?.(m) || '';
+  return `<article class="view-card view-card--banner${mark ? ` ${mark}` : ''}" data-id="${m.id}">
   <a class="view-card-link" href="#/title/${m.id}">
     <div class="view-card-media"><img alt="" data-art="${m.id}"></div>
     <div class="view-card-name">${esc(m.name)}</div>

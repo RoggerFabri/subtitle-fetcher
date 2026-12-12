@@ -45,7 +45,8 @@ function rowHTML(m, opts) {
   const date = added
     ? `<time class="view-card-added" datetime="${esc(m.last_added)}">${added}</time>`
     : '';
-  return `<article class="view-card view-card--overview" data-id="${m.id}">
+  const mark = opts?.markFor?.(m) || '';
+  return `<article class="view-card view-card--overview${mark ? ` ${mark}` : ''}" data-id="${m.id}">
   <a class="view-card-link" href="#/title/${m.id}">
     <div class="view-card-media"><img alt="" data-art="${m.id}"></div>
     <div class="view-card-body">

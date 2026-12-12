@@ -46,6 +46,11 @@
   }
 }
 
+/* Fetch-all queue marks (Missing screen): same pulse and dim as the rows in
+   base.css — rowPulse and the global reduced-motion rule live there. */
+.view-card.is-fetching { animation: rowPulse 1.2s ease-in-out infinite; }
+.view-card.is-queued { opacity: 0.6; }
+
 /* Fallback tile: gradient hue comes from --tile-hue (kit.js hash), so no
    hard-coded colours — the theme's own surface colour carries the rest. */
 .view-card-tile {

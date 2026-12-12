@@ -17,14 +17,15 @@ function newMarker(m) {
   return '';
 }
 
-// One row of the Missing and Library lists. Pure: returns HTML.
-export function titleRow(m, { action = true, showNew = true, secondary = '' } = {}) {
+// One row of the Missing and Library lists. Pure: returns HTML. `mark` is an
+// extra class the caller appends to the row (the Missing screen's queue marks).
+export function titleRow(m, { action = true, showNew = true, secondary = '', mark = '' } = {}) {
   const isSeries = m.type === 'series';
   const year = isSeries && m.year ? ` <span class="title-year">${esc(m.year)}</span>` : '';
   const button = action && m.status !== 'complete'
     ? `<button type="button" class="button row-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
     : '';
-  return `<article class="title-row" data-id="${m.id}">
+  return `<article class="title-row${mark ? ` ${mark}` : ''}" data-id="${m.id}">
   <div class="title-row-main">
     <a class="title-row-link" href="#/title/${m.id}">${esc(m.name)}${year}</a>
     <p class="title-row-meta"><span>${isSeries ? 'Series' : 'Movie'}</span><span>${coverageSentence(m)}</span>${showNew ? newMarker(m) : ''}</p>

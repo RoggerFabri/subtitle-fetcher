@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { state } from '../../src/web/js/state.js';
-import { mount, unmount } from '../../src/web/js/screens/missing.js';
+import { mount, unmount, marksFor } from '../../src/web/js/screens/missing.js';
 
 // Minimal screen root: the innerHTML sink update() writes, the listener hook
 // mount() binds, and the empty query results a rows-view render and
@@ -14,6 +14,26 @@ function fakeRoot() {
     querySelector: () => null,
   };
 }
+
+// marksFor is pure: set membership only, no positional assumption (the queue
+// completes out of order at concurrency 2).
+test('marksFor: done ids drop out, in-flight stay active, the rest queue', () => {
+  const { queued, active } = marksFor([1, 2, 3, 4], [1], [2]);
+  assert.deepEqual([...active], [2]);
+  assert.deepEqual([...queued], [3, 4]);
+});
+
+test('marksFor: everything done leaves both sets empty', () => {
+  const { queued, active } = marksFor([1, 2], [1, 2], []);
+  assert.deepEqual([...queued], []);
+  assert.deepEqual([...active], []);
+});
+
+test('marksFor: everything in flight leaves queued empty', () => {
+  const { queued, active } = marksFor([5, 6], [], [5, 6]);
+  assert.deepEqual([...queued], []);
+  assert.deepEqual([...active], [5, 6]);
+});
 
 test('the hero button reads Fetch while titles are waiting', () => {
   globalThis.localStorage = { getItem: () => null, setItem: () => {} };

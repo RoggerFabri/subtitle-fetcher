@@ -299,6 +299,13 @@ small, .text-small { font-size: var(--fs-14); }
 }
 .title-new { color: var(--caption); font-weight: 600; }
 
+/* Fetch-all queue marks (Missing screen): the in-flight row pulses, a queued
+   row dims. rowPulse is shared with the view cards in views.css; the global
+   prefers-reduced-motion rule below flattens the pulse to nothing. */
+.title-row.is-fetching { animation: rowPulse 1.2s ease-in-out infinite; }
+.title-row.is-queued { opacity: 0.6; }
+@keyframes rowPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.75; } }
+
 @media (max-width: 719px) {
   .title-row {
     grid-template-columns: minmax(0, 1fr) auto;
