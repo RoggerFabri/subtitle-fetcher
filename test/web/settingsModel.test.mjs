@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROVIDERS, AUTO_SCAN_OPTIONS, autoScanOptions,
-  toDraft, toPayload, moveProvider, isDirty, testResultText, nextDraft,
+  toDraft, toPayload, moveProvider, isDirty, testResultText, nextDraft, afterSave, setTest,
 } from '../../src/web/js/screens/settingsModel.js';
 
 // A raw GET /api/settings body, as the server sends it.
@@ -158,4 +158,35 @@ test('testResultText formats the three provider-test outcomes', () => {
   assert.equal(testResultText('wyzie', { ok: false, error: 'API key not configured' }),
     "Couldn't connect: API key not configured");
   assert.equal(testResultText('subdl', { error: 'boom' }), "Couldn't connect: boom");
+});
+
+test('setTest records a per-provider outcome without mutating the previous map', () => {
+  const empty = setTest({}, 'subdl', 'Testing…');
+  assert.deepEqual(empty, { subdl: 'Testing…' });
+
+  const testing = setTest(empty, 'wyzie', 'Testing…');
+  assert.deepEqual(testing, { subdl: 'Testing…', wyzie: 'Testing…' });
+
+  // A finished result replaces that provider's line; the others stay, so a
+  // re-render after a row move shows the current truth for every row.
+  const done = setTest(testing, 'subdl', 'Connected.');
+  assert.deepEqual(done, { subdl: 'Connected.', wyzie: 'Testing…' });
+
+  assert.deepEqual(testing, { subdl: 'Testing…', wyzie: 'Testing…' }); // never mutates
+});
+
+test('afterSave keeps the edited draft when the reload failed, else resets to settings', () => {
+  const edited = toDraft(sample);
+  edited.providers.subdl.apiKey = 'new-key';
+
+  // Reload failed (loadError set, settings stale or absent): keep the edited
+  // draft and its dirty bar rather than rebuilding from nothing and losing edits.
+  const kept = afterSave({ loadError: 'boom', draft: edited, settings: null });
+  assert.equal(kept.draft, edited);
+  assert.equal(kept.dirty, true);
+
+  // Save landed: the draft becomes the freshly saved settings, clean.
+  const reset = afterSave({ loadError: null, draft: edited, settings: sample });
+  assert.deepEqual(reset.draft, toDraft(sample));
+  assert.equal(reset.dirty, false);
 });

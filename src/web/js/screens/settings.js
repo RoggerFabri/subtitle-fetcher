@@ -17,7 +17,7 @@ import {
   apiAutoIMDB, apiAutoIMDBStatus, apiBackfillAllNfo,
 } from '../api.js';
 import {
-  PROVIDERS, autoScanOptions, toDraft, toPayload, moveProvider, isDirty, testResultText, nextDraft,
+  PROVIDERS, autoScanOptions, toDraft, toPayload, moveProvider, isDirty, testResultText, nextDraft, afterSave, setTest,
 } from './settingsModel.js';
 import { appearanceHTML, bindAppearance } from './settingsAppearance.js';
 
@@ -39,6 +39,7 @@ let draft = null;       // editable copy of state.settings; kept across sections
 let dirty = false;
 let built = false;
 let generation = 0;     // bumped on unmount; long-running loops stop when it changes
+let testResults = {};   // provider test outcomes keyed by name; survives re-renders
 
 // Recomputed, not latched: reverting the last edit clears the bar again.
 function markDirty() {
@@ -121,7 +122,7 @@ function providerHTML(name, i) {
       <button type="button" class="button button--small" data-action="settings.test" data-provider="${name}">Test connection</button>
       <a class="set-key" href="${meta.keyUrl}" target="_blank" rel="noopener">Get a key ${icon('external')}</a>
     </p>
-    <p class="set-test-result" data-result="${name}" role="status"></p>
+    <p class="set-test-result" data-result="${name}" role="status">${esc(testResults[name] || '')}</p>
   </section>`;
 }
 
@@ -289,6 +290,7 @@ async function importFile(file) {
     // Import replaces everything server-side, so any draft is stale.
     draft = null;
     dirty = false;
+    testResults = {}; // server state replaced; test results are stale
     await loadAll();
     const fresh = root?.querySelector('[data-import-result]');
     if (fresh) fresh.textContent = msg;
@@ -298,16 +300,17 @@ async function importFile(file) {
 }
 
 async function save(btn) {
-  const gen = generation;
   setBusy(btn, true);
   try {
     await apiSaveSettings(toPayload(draft));
     await loadAll();
-    if (gen !== generation || !root) return; // the screen went away mid-save
-    draft = toDraft(state.settings);
-    dirty = false;
-    renderAll();
-    if (!state.loadError) toast('Settings saved');
+    testResults = {}; // the saved settings changed; old test results are stale
+    ({ draft, dirty } = afterSave({ loadError: state.loadError, draft, settings: state.settings }));
+    if (state.loadError) {
+      if (root) toast('Settings saved, but the server could not be re-read.', { type: 'error' });
+      return; // keep the draft and the bar; the edited values are what the server now holds
+    }
+    if (root) { renderAll(); toast('Settings saved'); }
   } catch (err) {
     toast(`Couldn't save settings. ${err?.message || ''}`.trim(), { type: 'error' });
   } finally {
@@ -357,14 +360,8 @@ registerActions({
     const { provider, dir } = el.dataset;
     draft.order = moveProvider(draft.order, provider, Number(dir));
     markDirty();
-    // The re-render replaces the section: keep visible test results and focus.
-    const results = [...root.querySelectorAll('[data-result]')]
-      .map(n => [n.dataset.result, n.textContent]).filter(([, t]) => t);
+    // Re-render; test results (and any 'Testing…') come back from testResults.
     rerenderSection();
-    for (const [name, text] of results) {
-      const n = root.querySelector(`[data-result="${name}"]`);
-      if (n) n.textContent = text;
-    }
     const other = dir === '-1' ? '1' : '-1';
     let btn = root.querySelector(`[data-action="settings.move"][data-provider="${provider}"][data-dir="${dir}"]`);
     if (!btn || btn.disabled) {
@@ -374,14 +371,17 @@ registerActions({
   },
   'settings.test': async (el) => {
     const name = el.dataset.provider;
-    const out = root?.querySelector(`[data-result="${name}"]`);
+    const show = (text) => {
+      testResults = setTest(testResults, name, text);
+      const node = root?.querySelector(`[data-result="${name}"]`);
+      if (node) node.textContent = text;
+    };
     setBusy(el, true);
-    if (out) out.textContent = 'Testing…';
+    show('Testing…');
     try {
-      const res = await apiTestProvider(name);
-      if (out) out.textContent = testResultText(name, res);
+      show(testResultText(name, await apiTestProvider(name)));
     } catch (err) {
-      if (out) out.textContent = `Couldn't connect: ${err?.message || ''}`.trim();
+      show(`Couldn't connect: ${err?.message || ''}`.trim());
     } finally {
       setBusy(el, false);
     }

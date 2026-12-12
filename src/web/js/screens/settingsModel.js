@@ -133,6 +133,16 @@ export function nextDraft({ draft, dirty, settings }) {
   return isDirty(draft, fresh) ? { draft: fresh, dirty: false } : { draft, dirty };
 }
 
+// What the screen should hold after a save POST succeeds and loadAll has run.
+// The server could not be re-read (loadError): the edited draft is what the
+// server now holds, so keep it and its dirty bar — a re-save is a safe retry —
+// instead of rebuilding from stale or absent settings. Otherwise the save
+// landed and the draft becomes the freshly saved settings.
+export function afterSave({ loadError, draft, settings }) {
+  if (loadError) return { draft, dirty: true };
+  return { draft: toDraft(settings), dirty: false };
+}
+
 // Inline result line for POST /api/health/provider-test (always 200 JSON:
 // {ok:true,…} or {ok:false,error}).
 export function testResultText(name, res) {
@@ -143,4 +153,12 @@ export function testResultText(name, res) {
     return `Connected. ${Number(res.remaining_downloads).toLocaleString('en')} downloads left today.`;
   }
   return 'Connected.';
+}
+
+// Per-provider test outcomes keyed by provider name. A re-render (a row move or
+// a section switch) reads this map, so a result that finishes after a re-render
+// still shows on the live row instead of stranding 'Testing…' on a detached
+// node. Returns a new map; never mutates `results`.
+export function setTest(results, name, text) {
+  return { ...results, [name]: text };
 }
