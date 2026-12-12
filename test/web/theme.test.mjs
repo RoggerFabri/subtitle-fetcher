@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { THEMES, THEME_KEY, resolveTheme, readPref, writePref } from '../../src/web/js/theme.js';
+import { appearanceHTML } from '../../src/web/js/screens/settingsAppearance.js';
+
+test('every theme carries a swatch, and the Appearance section renders them all', () => {
+  // The Settings screen renders one swatch per theme; a missing swatch threw
+  // and blanked the whole screen (router swallows the error).
+  for (const t of THEMES) {
+    for (const key of ['bg', 'surface', 'text', 'caption']) {
+      assert.ok(t.swatch?.[key], `${t.id} swatch.${key}`);
+    }
+  }
+  const html = appearanceHTML();
+  for (const t of THEMES) assert.ok(html.includes(t.label), `${t.id} label`);
+});
 
 const WEB = new URL('../../src/web/', import.meta.url);
 

@@ -4,7 +4,10 @@
 export const THEME_KEY = 'sf.theme';
 
 export const THEMES = [
-  { id: 'system', label: 'Match my device', kind: null },
+  { id: 'system', label: 'Match my device', kind: null,
+    swatch: { bg: 'linear-gradient(120deg, #231A28 0 50%, #F2F0F5 50% 100%)',
+      surface: 'linear-gradient(120deg, #30253A 0 50%, #FFFFFF 50% 100%)',
+      text: '#8B8794', caption: '#F2CF3B' } },
   { id: 'cinema', label: 'Cinema', kind: 'dark', meta: '#231A28',
     swatch: { bg: '#231A28', surface: '#30253A', text: '#F1ECE4', caption: '#F2CF3B' } },
   { id: 'ink', label: 'Ink', kind: 'dark', meta: '#121A26',
