@@ -28,9 +28,11 @@ go build -o subtitle-fetcher ./src
 
 Starts an HTTP server at `http://localhost:8080`. The UI works on desktop and phone and has three sections:
 
-- **Missing** (home): everything that has no subtitles yet, with **Fetch all missing** (two titles at a time; it stops by itself when providers keep finding nothing, e.g. when a daily download limit runs out). A fresh install shows a two-step setup instead: add a provider, scan the library.
-- **Library**: every movie and series with its subtitle coverage, search (`/` focuses it), and filters for type, coverage, IMDb id, NFO and new arrivals.
+- **Library** (home): every movie and series with its subtitle coverage, search (`/` focuses it), and filters for type, coverage, IMDb id, NFO and new arrivals. A view switcher lists titles as **Rows**, **Banners**, **Posters** or **Overview** — one choice shared with the Missing screen, kept across reloads.
+- **Missing**: everything that has no subtitles yet, with **Fetch all missing** (two titles at a time; it stops by itself when providers keep finding nothing, e.g. when a daily download limit runs out), the same view switcher, and a movies/series toggle. A fresh install shows a two-step setup instead: add a provider, scan the library.
 - **Settings**: providers (order, keys, connection test), library tools (scan, auto-scan schedule, parallel downloads, TMDB key, find IMDb ids, download details), backup (export/import), and appearance.
+
+The card views take their artwork from the media folder itself — `poster.*` and `backdrop.*` files sitting next to the video, no NFO or online metadata needed. Titles without usable art get a fallback tile (initials on a colour derived from the title), and card images load lazily and fade in as they scroll into view.
 
 Opening a title shows its seasons and episodes, lets you fetch, pick a specific subtitle from every provider, preview or delete a subtitle, set the IMDb id, and see NFO details and artwork.
 

@@ -61,3 +61,114 @@
       oklch(0.45 0.12 var(--tile-hue)),
       oklch(0.3 0.08 var(--tile-hue)));
 }
+
+/* ---------- Grids ---------- */
+
+.view-grid {
+  display: grid;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+}
+
+/* Posters: the spec's ~150-190px column range, auto-filled. */
+.view-grid--posters { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+/* Banners: 5:1 strips read best wide, so the columns start wider. */
+.view-grid--banners { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+
+/* Overview: one full-width row per title, stacked tight. */
+.view-grid--overview { grid-template-columns: 1fr; row-gap: var(--s-2); }
+
+/* ---------- Captions ---------- */
+
+.view-card-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.view-card-name { font-weight: 600; overflow-wrap: anywhere; }
+
+.view-card-meta {
+  color: var(--dim);
+  font-size: var(--fs-14);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.view-card-added {
+  color: var(--dim);
+  font-size: var(--fs-14);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ---------- Overview rows ---------- */
+
+.view-card--overview { flex-direction: row; align-items: center; gap: var(--s-3); }
+
+.view-card--overview .view-card-link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  flex: 1;
+}
+
+/* 2:3 thumb: 3.5rem wide, 5.25rem tall. */
+.view-card--overview .view-card-media { width: 3.5rem; }
+
+.view-card--overview .view-card-body { display: grid; gap: 0.15rem; min-width: 0; }
+
+/* ---------- Corner fetch button ---------- */
+
+.view-card { position: relative; }
+
+.view-card-fetch {
+  position: absolute;
+  top: var(--s-2);
+  right: var(--s-2);
+  z-index: 1;
+}
+
+/* The overview row keeps its added date at the right edge, so its Fetch
+   button joins the row instead of covering the date. */
+.view-card--overview .view-card-fetch { position: static; flex: none; }
+
+/* Pointer devices hide the button until hover or keyboard focus; touch
+   devices keep it always visible (spec: the primary action survives the
+   view change). */
+@media (hover: hover) and (pointer: fine) {
+  .view-card-fetch { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
+  .view-card:hover .view-card-fetch,
+  .view-card:focus-within .view-card-fetch,
+  .view-card-fetch:focus-visible { opacity: 1; pointer-events: auto; }
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 700px) {
+  .view-grid { gap: var(--s-3); }
+
+  .view-grid--posters { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+
+  /* One banner per row: a 5:1 strip stays legible at full width. */
+  .view-grid--banners { grid-template-columns: 1fr; }
+
+  /* Overview rows reflow: smaller thumb, name and meta beside it, the
+     added date under the name — clear of the Fetch button, which stays
+     at the row's end. */
+  .view-card--overview { gap: var(--s-2); }
+  .view-card--overview .view-card-link {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--s-2);
+    row-gap: 0.15rem;
+  }
+  .view-card--overview .view-card-media { width: 2.75rem; }
+  .view-card--overview .view-card-added { grid-column: 2; }
+}

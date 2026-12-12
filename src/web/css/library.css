@@ -94,6 +94,10 @@
 @media (max-width: 719px) {
   #filters-dialog .lib-option { min-height: var(--tap); }
   .screen-library .lib-tools .button { padding: 0 var(--s-3); }
+  /* The toolbar wraps instead of overflowing: the view switcher drops to
+     its own line rather than squeezing the search field. */
+  .screen-library .lib-tools { flex-wrap: wrap; }
+  .screen-library .lib-tools .view-switcher { flex: 1 1 100%; }
   .screen-library .lib-chip { min-height: var(--tap); padding-right: var(--s-3); }
   .screen-library .lib-search-clear { width: var(--tap); height: var(--tap); }
   /* Banner: text on top, the two buttons on a row below. */
