@@ -22,7 +22,7 @@ test('fetch button only when something is missing', () => {
   assert.match(titleRow(base), /data-action="fetch-title" data-id="7"/);
   assert.match(titleRow(base), />Fetch</);
   assert.ok(!titleRow({ ...base, subtitles_count: 1, status: 'complete' }).includes('fetch-title'));
-  assert.match(titleRow({ ...base, type: 'series', total_count: 3 }), />Fetch missing</);
+  assert.match(titleRow({ ...base, type: 'series', total_count: 3 }), />Fetch</);
   assert.ok(!titleRow(base, { action: false }).includes('fetch-title'));
 });
 

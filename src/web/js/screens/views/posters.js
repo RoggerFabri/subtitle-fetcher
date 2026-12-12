@@ -15,7 +15,7 @@ function cardHTML(m, opts) {
   const year = m.year ? ` · ${esc(m.year)}` : '';
   const type = m.type === 'series' ? 'Series' : 'Movie';
   const fetch = opts?.actions === 'fetch' && m.status !== 'complete'
-    ? `<button type="button" class="button button--small view-card-fetch" data-action="fetch-title" data-id="${m.id}">${m.type === 'series' ? 'Fetch missing' : 'Fetch'}</button>`
+    ? `<button type="button" class="button button--small button--primary view-card-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
     : '';
   return `<article class="view-card view-card--poster" data-id="${m.id}">
   <a class="view-card-link" href="#/title/${m.id}">

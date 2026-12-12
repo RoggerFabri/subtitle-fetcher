@@ -39,7 +39,7 @@ function statusLine(m, opts) {
 function rowHTML(m, opts) {
   const type = m.type === 'series' ? 'Series' : 'Movie';
   const fetch = opts?.actions === 'fetch' && m.status !== 'complete'
-    ? `<button type="button" class="button button--small view-card-fetch" data-action="fetch-title" data-id="${m.id}">${m.type === 'series' ? 'Fetch missing' : 'Fetch'}</button>`
+    ? `<button type="button" class="button button--small button--primary view-card-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
     : '';
   const added = addedLabel(m.last_added);
   const date = added

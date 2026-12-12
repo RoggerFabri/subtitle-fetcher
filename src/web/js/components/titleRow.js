@@ -22,7 +22,7 @@ export function titleRow(m, { action = true, showNew = true, secondary = '' } = 
   const isSeries = m.type === 'series';
   const year = isSeries && m.year ? ` <span class="title-year">${esc(m.year)}</span>` : '';
   const button = action && m.status !== 'complete'
-    ? `<button type="button" class="button" data-action="fetch-title" data-id="${m.id}">${isSeries ? 'Fetch missing' : 'Fetch'}</button>`
+    ? `<button type="button" class="button row-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
     : '';
   return `<article class="title-row" data-id="${m.id}">
   <div class="title-row-main">

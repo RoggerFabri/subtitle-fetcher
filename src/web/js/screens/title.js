@@ -76,7 +76,7 @@ function headHTML(m, isSeries, files, fresh) {
     ? fileStrip(files, { fresh })
     : captionStrip({ total: m.total_count || 0, withSubs: m.subtitles_count || 0 });
   const fetch = m.status === 'complete' ? ''
-    : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch missing</button>`;
+    : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
   return `<header class="tv-head">
     <div class="tv-head-top">
       <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close">${icon(mode === 'panel' ? 'close' : 'back')}</button>

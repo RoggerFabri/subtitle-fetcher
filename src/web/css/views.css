@@ -134,6 +134,10 @@
   top: var(--s-2);
   right: var(--s-2);
   z-index: 1;
+  /* Filled primary (button--primary in the markup) with a subtle shadow so
+     the revealed button reads at a glance; the shadow rides the opacity
+     reveal, so fine pointers only see it once the button does. */
+  box-shadow: 0 2px 6px var(--scrim);
 }
 
 /* The overview row keeps its added date at the right edge, so its Fetch

@@ -135,7 +135,7 @@ async function fetchAll() {
       }
     } catch { /* omit the line */ }
   }
-  const ok = await confirmDialog({ title: 'Fetch all missing subtitles?', body, confirmLabel: 'Fetch all' });
+  const ok = await confirmDialog({ title: 'Fetch all missing subtitles?', body, confirmLabel: 'Fetch' });
   pending = false;
   if (!ok) return;
 
@@ -226,7 +226,7 @@ export function update() {
   const items = missingFiles > 0 ? listed(state.media) : [];
   const hero = missingFiles > 0
     ? `<p class="subtitle-text">${fmt(missingFiles)} ${missingFiles === 1 ? 'file is' : 'files are'} waiting for subtitles.</p>
-       <button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch all missing'}</button>`
+       <button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch'}</button>`
     : '<p class="subtitle-text">Every file has subtitles.</p>';
   // The view switcher stays on the screen even when nothing is missing; the
   // type toggle only makes sense with incomplete titles. listView() picks the

@@ -283,6 +283,13 @@ small, .text-small { font-size: var(--fs-14); }
 .title-row { position: relative; }
 /* Fixed-width action column, empty or not, so caption strips line up row to row. */
 .title-row-actions { position: relative; z-index: 1; display: flex; justify-content: flex-end; gap: var(--s-2); min-width: 148px; }
+/* The row's Fetch button stays quiet until the row is hovered or holds
+   focus, then fills primary so the action reads at a glance. Specificity
+   beats .button:hover, so it stays filled under the pointer too. */
+.title-row:hover .row-fetch,
+.title-row:focus-within .row-fetch {
+  background: var(--projector); border-color: var(--projector); color: var(--auditorium);
+}
 .title-year { color: var(--dim); font-weight: 400; margin-left: var(--s-1); }
 .title-row-meta {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
