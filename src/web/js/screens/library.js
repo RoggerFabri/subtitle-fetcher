@@ -21,9 +21,9 @@ import { postersHTML, hydratePosters } from './views/posters.js';
 import { bannersHTML, hydrateBanners } from './views/banners.js';
 import { overviewHTML, hydrateOverview } from './views/overview.js';
 
-// Chip labels for the active filters; sort and search text get no chip.
+// Chip labels for the active filters; sort, search text and type get no chip
+// (type lives in the always-visible toolbar toggle).
 const CHIP_LABELS = {
-  type: { movie: 'Movies', series: 'Series' },
   subs: { complete: 'Complete', partial: 'Some missing', none: 'No subtitles' },
   imdb: { yes: 'Has IMDb id', no: 'No IMDb id' },
   nfo: { yes: 'Has NFO', no: 'No NFO' },
@@ -41,6 +41,12 @@ let clearButton = null;
 const grid = createLazyGrid();    // lazy-reveal bookkeeping for the card views
 
 const isNew = (m) => Boolean(m.is_new) || (m.new_episodes || 0) > 0;
+
+// The type filter mirrors the Missing screen: an always-visible segmented
+// toggle instead of a group in the filter sheet. Values are the stored
+// filter's (media.type is 'movie' or 'series').
+const TYPES = ['all', 'movie', 'series'];
+const TYPE_LABELS = { all: 'All', movie: 'Movies', series: 'Series' };
 
 function save() {
   saveFilters(localStorage, filters);
@@ -68,7 +74,6 @@ function sheetHTML(f) {
     <button type="button" class="icon-button" data-action="library.sheet-close" aria-label="Close filters">${icon('close')}</button>
   </div>
   <div class="sheet-body">
-    ${optionGroup('sf-type', 'Type', [['all', 'All'], ['movie', 'Movies'], ['series', 'Series']], f.type)}
     ${optionGroup('sf-subs', 'Subtitles', [['all', 'All'], ['complete', 'Complete'], ['partial', 'Some missing'], ['none', 'None']], f.subs)}
     ${optionGroup('sf-imdb', 'IMDb id', [['any', 'Any'], ['yes', 'Has IMDb id'], ['no', 'No IMDb id']], f.imdb)}
     ${optionGroup('sf-nfo', 'Details file', [['any', 'Any'], ['yes', 'Has NFO'], ['no', 'No NFO']], f.nfo)}
@@ -96,7 +101,6 @@ function readSheet() {
   const value = (name) => dialog.querySelector(`input[name="${name}"]:checked`)?.value;
   draft = {
     ...draft,
-    type: value('sf-type') || 'all',
     subs: value('sf-subs') || 'all',
     imdb: value('sf-imdb') || 'any',
     nfo: value('sf-nfo') || 'any',
@@ -109,6 +113,14 @@ function readSheet() {
 }
 
 // ---------- Screen parts ----------
+
+// The inline type toggle, same component as the Missing screen's. Its
+// aria-pressed state is re-synced on every refresh (see refresh()).
+function typeToggleHTML() {
+  return `<div class="segmented lib-types" role="group" aria-label="Show titles">
+    ${TYPES.map(t => `<button type="button" data-action="library.type" data-type="${t}" aria-pressed="${t === filters.type}">${TYPE_LABELS[t]}</button>`).join('')}
+  </div>`;
+}
 
 function chipsHTML() {
   const chips = [];
@@ -169,6 +181,7 @@ function buildShell() {
         ${icon('filter')}<span>Filters</span><span class="lib-badge num" hidden></span>
       </button>
       ${viewSwitcherHTML(currentView())}
+      ${typeToggleHTML()}
     </div>
     <div class="lib-chips-slot"></div>
     <div class="lib-list"></div>`;
@@ -240,6 +253,9 @@ function refresh() {
   const badge = root.querySelector('.lib-badge');
   badge.hidden = count === 0;
   badge.textContent = fmt(count);
+  for (const btn of root.querySelectorAll('.lib-types button')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.type === filters.type));
+  }
   updateClear();
   updateScanButtons();
   applyBusy(root);
@@ -295,13 +311,20 @@ export function unmount() {
 
 registerActions({
   'library.scan': () => startScan(),
+  'library.type': (el) => {
+    const t = el.dataset.type;
+    if (!TYPES.includes(t) || t === filters.type) return;
+    filters.type = t;
+    save();
+    refresh();
+  },
   'library.open-filters': () => openSheet(),
   'library.sheet-close': () => closeDialog(dialog),
   'library.sheet-reset': () => {
     // Reset keeps the search text: the sheet has no field for it.
     draft = { ...defaultFilters(), q: filters.q };
     dialog.innerHTML = sheetHTML(draft);
-    dialog.querySelector('input[name="sf-type"]')?.focus();
+    dialog.querySelector('input[name="sf-subs"]')?.focus();
   },
   'library.sheet-apply': () => {
     filters = { ...draft };

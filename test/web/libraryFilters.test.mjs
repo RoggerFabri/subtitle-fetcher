@@ -126,15 +126,16 @@ test('applyFilters does not mutate its input', () => {
   assert.deepEqual(input, before);
 });
 
-test('activeFilterCount counts non-default dimensions, ignoring q and sort', () => {
+test('activeFilterCount counts non-default dimensions, ignoring q, sort and type', () => {
   assert.equal(activeFilterCount(defaultFilters()), 0);
   assert.equal(activeFilterCount({ ...defaultFilters(), q: 'alpha', sort: 'recent' }), 0);
-  assert.equal(activeFilterCount({ ...defaultFilters(), type: 'movie' }), 1);
+  // Type lives in the always-visible toolbar toggle, not in a chip: never counted.
+  assert.equal(activeFilterCount({ ...defaultFilters(), type: 'movie' }), 0);
   assert.equal(activeFilterCount({ ...defaultFilters(), subs: 'none' }), 1);
   assert.equal(activeFilterCount({ ...defaultFilters(), imdb: 'yes' }), 1);
   assert.equal(activeFilterCount({ ...defaultFilters(), nfo: 'no' }), 1);
   assert.equal(activeFilterCount({ ...defaultFilters(), newOnly: true }), 1);
-  assert.equal(activeFilterCount({ ...defaultFilters(), type: 'series', subs: 'partial', newOnly: true }), 3);
+  assert.equal(activeFilterCount({ ...defaultFilters(), type: 'series', subs: 'partial', newOnly: true }), 2);
 });
 
 test('loadFilters returns defaults when the key is missing or corrupt', () => {

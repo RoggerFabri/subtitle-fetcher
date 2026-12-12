@@ -94,11 +94,12 @@ export function applyFilters(media, f) {
   return out;
 }
 
-// Filters the user can see as chips: everything except the search text and sort.
+// Filters the user can see as chips: everything except the search text, sort
+// and type — the type toggle is always on screen and shows its own state.
 export function activeFilterCount(f) {
   const d = defaultFilters();
   let n = 0;
-  for (const key of ['type', 'subs', 'imdb', 'nfo', 'newOnly']) {
+  for (const key of ['subs', 'imdb', 'nfo', 'newOnly']) {
     if (f[key] !== d[key]) n++;
   }
   return n;
