@@ -145,3 +145,49 @@ func TestIncrementalScan_PrunesRemovedFileInChangedFolder(t *testing.T) {
 		t.Fatal("surviving episode was wrongly pruned")
 	}
 }
+
+func TestIncrementalScan_SeriesRootFileRegistersNfo(t *testing.T) {
+	db := newTestDB(t)
+	root := newTestRoot(t)
+
+	showDir := filepath.Join(root, "Series", "Show")
+	seasonDir := filepath.Join(showDir, "Season 1")
+	mustMkdir(t, seasonDir)
+	writeFile(t, filepath.Join(seasonDir, "Show.S01E01.mkv"))
+	writeFile(t, filepath.Join(showDir, "poster.jpg")) // root art, no NFO yet
+
+	scan := func() {
+		if err := runScanWithProgressDB(context.Background(), db, root, 4, func(string, int, int) {}); err != nil {
+			t.Fatalf("scan: %v", err)
+		}
+	}
+	nfoPath := func() string {
+		var p string
+		if err := db.QueryRow(`SELECT nfo_path FROM media WHERE path = ?`, showDir).Scan(&p); err != nil {
+			t.Fatalf("query nfo_path: %v", err)
+		}
+		return p
+	}
+
+	scan()
+	if got := nfoPath(); got != "" {
+		t.Fatalf("nfo_path before adding tvshow.nfo: %q, want empty", got)
+	}
+
+	// Add tvshow.nfo to the show root. The season folders are untouched, so
+	// only the root's own mtime can register the change.
+	writeFile(t, filepath.Join(showDir, "tvshow.nfo"))
+	bumpMtime(t, showDir)
+	scan()
+	if got := nfoPath(); got == "" {
+		t.Fatal("tvshow.nfo added to the show root was not registered; the root mtime is missing from the series signature")
+	}
+
+	// Skip semantics still hold when nothing changes: a DB mutation the disk
+	// does not reflect survives the rescan.
+	mustExec(t, db, `UPDATE media SET nfo_path = '/gone' WHERE path = ?`, showDir)
+	scan()
+	if got := nfoPath(); got != "/gone" {
+		t.Fatalf("unchanged series was re-scanned (nfo_path=%q); expected skip to preserve the mutation", got)
+	}
+}
