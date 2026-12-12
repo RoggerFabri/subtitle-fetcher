@@ -1,15 +1,299 @@
-// Stub until Task 3.
+// The Library screen: every title in one searchable, filterable list.
+// The search input is built once per mount and kept across renders, so
+// typing never loses focus; only the summary, chips, banner and list refresh.
+import { state } from '../state.js';
+import { on } from '../events.js';
+import { titleRow } from '../components/titleRow.js';
+import { applyBusy } from '../fetching.js';
+import { summarize, refreshReport } from '../data.js';
+import { registerActions } from '../actions.js';
+import { startScan, isScanning } from '../scan.js';
+import { openDialog, closeDialog } from '../components/dialog.js';
+import { apiMarkSeen } from '../api.js';
+import { esc, toast, setBusy, debounce, fmt, plural } from '../utils.js';
+import { icon } from '../icons.js';
+import {
+  defaultFilters, applyFilters, activeFilterCount, loadFilters, saveFilters,
+} from './libraryFilters.js';
+
+// Chip labels for the active filters; sort and search text get no chip.
+const CHIP_LABELS = {
+  type: { movie: 'Movies', series: 'Series' },
+  subs: { complete: 'Complete', partial: 'Some missing', none: 'No subtitles' },
+  imdb: { yes: 'Has IMDb id', no: 'No IMDb id' },
+  nfo: { yes: 'Has NFO', no: 'No NFO' },
+  newOnly: 'New since your last visit',
+};
+
 let root = null;
+let dialog = null;
+let filters = defaultFilters();
+let draft = defaultFilters();     // the sheet's copy until "Show … titles"
+let offs = [];
+let built = false;                // the persistent shell (incl. search input) exists
+let searchInput = null;
+let clearButton = null;
+
+const isNew = (m) => Boolean(m.is_new) || (m.new_episodes || 0) > 0;
+
+function save() {
+  saveFilters(localStorage, filters);
+}
+
+// ---------- Filter sheet ----------
+
+function optionGroup(name, legend, options, current) {
+  return `<fieldset class="lib-group">
+  <legend class="field-label">${legend}</legend>
+  <div class="lib-options">
+    ${options.map(([value, label]) => `<label class="lib-option">
+      <input type="radio" name="${name}" value="${value}"${current === value ? ' checked' : ''}>
+      <span>${label}</span>
+    </label>`).join('')}
+  </div>
+</fieldset>`;
+}
+
+function sheetHTML(f) {
+  const n = applyFilters(state.media, f).length;
+  return `
+  <div class="sheet-head">
+    <h2 id="filters-title">Filters</h2>
+    <button type="button" class="icon-button" data-action="library.sheet-close" aria-label="Close filters">${icon('close')}</button>
+  </div>
+  <div class="sheet-body">
+    ${optionGroup('sf-type', 'Type', [['all', 'All'], ['movie', 'Movies'], ['series', 'Series']], f.type)}
+    ${optionGroup('sf-subs', 'Subtitles', [['all', 'All'], ['complete', 'Complete'], ['partial', 'Some missing'], ['none', 'None']], f.subs)}
+    ${optionGroup('sf-imdb', 'IMDb id', [['any', 'Any'], ['yes', 'Has IMDb id'], ['no', 'No IMDb id']], f.imdb)}
+    ${optionGroup('sf-nfo', 'Details file', [['any', 'Any'], ['yes', 'Has NFO'], ['no', 'No NFO']], f.nfo)}
+    <label class="lib-option lib-check">
+      <input type="checkbox" name="sf-new"${f.newOnly ? ' checked' : ''}>
+      <span>Only new since your last visit</span>
+    </label>
+    ${optionGroup('sf-sort', 'Sort', [['name', 'Name'], ['recent', 'Recently added'], ['coverage', 'Lowest coverage'], ['new', 'New first']], f.sort)}
+  </div>
+  <div class="sheet-foot">
+    <button type="button" class="button button--quiet" data-action="library.sheet-reset">Reset</button>
+    <button type="button" class="button button--primary" data-action="library.sheet-apply">Show ${plural(n, 'title', 'titles')}</button>
+  </div>`;
+}
+
+function openSheet() {
+  if (!dialog) return;
+  draft = { ...filters };
+  dialog.innerHTML = sheetHTML(draft);
+  openDialog(dialog);
+}
+
+// Reads the sheet's controls into `draft` and keeps the Apply label in sync.
+function readSheet() {
+  const value = (name) => dialog.querySelector(`input[name="${name}"]:checked`)?.value;
+  draft = {
+    ...draft,
+    type: value('sf-type') || 'all',
+    subs: value('sf-subs') || 'all',
+    imdb: value('sf-imdb') || 'any',
+    nfo: value('sf-nfo') || 'any',
+    newOnly: Boolean(dialog.querySelector('input[name="sf-new"]')?.checked),
+    sort: value('sf-sort') || 'name',
+  };
+  const n = applyFilters(state.media, draft).length;
+  const apply = dialog.querySelector('[data-action="library.sheet-apply"]');
+  if (apply) apply.textContent = `Show ${plural(n, 'title', 'titles')}`;
+}
+
+// ---------- Screen parts ----------
+
+function chipsHTML() {
+  const chips = [];
+  for (const [key, label] of Object.entries(CHIP_LABELS)) {
+    const text = typeof label === 'string'
+      ? (filters[key] ? label : '')
+      : (label[filters[key]] || '');
+    if (text) chips.push(`<button type="button" class="lib-chip" data-key="${key}" aria-label="Remove ${esc(text)} filter">${esc(text)}${icon('close')}</button>`);
+  }
+  return chips.length ? `<div class="lib-chips" aria-label="Active filters">${chips.join('')}</div>` : '';
+}
+
+function bannerHTML() {
+  const n = state.media.filter(m => m.total_count && isNew(m)).length;
+  if (!n) return '';
+  return `<div class="lib-new">
+    <p>${plural(n, 'title', 'titles')} ${n === 1 ? 'has' : 'have'} new files since your last visit.</p>
+    <span class="lib-new-actions">
+      <button type="button" class="button button--small" data-action="library.show-new">Show them</button>
+      <button type="button" class="button button--small" data-action="library.mark-seen">Mark all as seen</button>
+    </span>
+  </div>`;
+}
+
+function listHTML(visible) {
+  if (!state.media.some(m => m.total_count)) {
+    return `<div class="lib-empty">
+      <p>No titles yet. Scan your library to find your movies and series.</p>
+      <button type="button" class="button button--primary" data-action="library.scan">Scan library</button>
+    </div>`;
+  }
+  if (!visible.length) {
+    return `<div class="lib-empty">
+      <p>No titles match these filters.</p>
+      <button type="button" class="button" data-action="library.reset-filters">Reset filters</button>
+    </div>`;
+  }
+  return `<div class="title-list">${visible.map(m => titleRow(m)).join('')}</div>`;
+}
+
+function buildShell() {
+  root.innerHTML = `
+    <div class="lib-head">
+      <div class="lib-headline">
+        <h1>Library</h1>
+        <button type="button" class="button" data-action="library.scan">Scan library</button>
+      </div>
+      <p class="lib-summary num"></p>
+    </div>
+    <div class="lib-banner"></div>
+    <div class="lib-tools">
+      <div class="lib-search">
+        ${icon('search')}
+        <input class="input" data-search type="search" placeholder="Search titles" aria-label="Search titles" value="${esc(filters.q)}">
+        <button type="button" class="icon-button lib-search-clear" aria-label="Clear search" hidden>${icon('close')}</button>
+      </div>
+      <button type="button" class="button" data-action="library.open-filters">
+        ${icon('filter')}<span>Filters</span><span class="lib-badge num" hidden></span>
+      </button>
+    </div>
+    <div class="lib-chips-slot"></div>
+    <div class="lib-list"></div>`;
+  searchInput = root.querySelector('[data-search]');
+  clearButton = root.querySelector('.lib-search-clear');
+  // Typing and chips are not data-action clicks; listen on the screen root.
+  const onInput = debounce(() => refresh(), 120);
+  searchInput.addEventListener('input', () => {
+    filters.q = searchInput.value;
+    save();
+    updateClear();
+    onInput();
+  });
+  root.addEventListener('click', (event) => {
+    const chip = event.target.closest('.lib-chip');
+    if (!chip) return;
+    const key = chip.dataset.key;
+    filters[key] = key === 'newOnly' ? false : defaultFilters()[key];
+    save();
+    refresh();
+  });
+  clearButton.addEventListener('click', () => {
+    filters.q = '';
+    searchInput.value = '';
+    save();
+    updateClear();
+    refresh();
+    searchInput.focus();
+  });
+  built = true;
+}
+
+function updateClear() {
+  clearButton.hidden = !filters.q;
+}
+
+function refresh() {
+  if (!built) return;
+  const s = summarize(state.media);
+  root.querySelector('.lib-summary').textContent =
+    `${fmt(s.titles)} titles, ${fmt(s.files)} files, ${s.coverage}% with subtitles`;
+  root.querySelector('.lib-banner').innerHTML = bannerHTML();
+  root.querySelector('.lib-chips-slot').innerHTML = chipsHTML();
+  root.querySelector('.lib-list').innerHTML = listHTML(applyFilters(state.media, filters));
+  const count = activeFilterCount(filters);
+  const badge = root.querySelector('.lib-badge');
+  badge.hidden = count === 0;
+  badge.textContent = fmt(count);
+  updateClear();
+  setBusy(root.querySelector('[data-action="library.scan"]'), isScanning());
+  applyBusy(root);
+}
+
+function updateScanButton() {
+  if (built) setBusy(root.querySelector('[data-action="library.scan"]'), isScanning());
+}
+
+// ---------- Lifecycle ----------
 
 export function mount(el) {
   root = el;
-  update();
+  dialog = document.getElementById('filters-dialog');
+  filters = loadFilters(localStorage);
+  built = false;
+  if (dialog && !dialog.dataset.sfWired) {
+    dialog.dataset.sfWired = '1';
+    dialog.addEventListener('change', readSheet);
+  }
+  offs = [
+    on('busy', () => applyBusy(root)),
+    on('scan', updateScanButton),
+  ];
+  render();
 }
 
 export function update() {
-  if (root) root.innerHTML = '<h1>Library</h1>';
+  render();
+}
+
+function render() {
+  if (!state.loaded) {
+    root.innerHTML = '<p class="text-dim">Loading…</p>';
+    built = false;
+    return;
+  }
+  if (!built) buildShell();
+  refresh();
 }
 
 export function unmount() {
+  for (const off of offs) off();
+  offs = [];
+  closeDialog(dialog);
   root = null;
+  dialog = null;
+  built = false;
 }
+
+registerActions({
+  'library.scan': () => startScan(),
+  'library.open-filters': () => openSheet(),
+  'library.sheet-close': () => closeDialog(dialog),
+  'library.sheet-reset': () => {
+    draft = defaultFilters();
+    dialog.innerHTML = sheetHTML(draft);
+  },
+  'library.sheet-apply': () => {
+    filters = { ...draft };
+    save();
+    closeDialog(dialog);
+    refresh();
+  },
+  'library.reset-filters': () => {
+    filters = defaultFilters();
+    searchInput.value = '';
+    save();
+    refresh();
+  },
+  'library.show-new': () => {
+    filters.newOnly = true;
+    filters.sort = 'new';
+    save();
+    refresh();
+  },
+  'library.mark-seen': async (el) => {
+    setBusy(el, true);
+    try {
+      await apiMarkSeen();
+      await refreshReport();
+      toast('Marked everything as seen');
+    } catch (err) {
+      toast(`Couldn't mark titles as seen. ${err?.message || 'Check that the server is running.'}`, { type: 'error' });
+    }
+  },
+});

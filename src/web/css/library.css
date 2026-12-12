@@ -1,0 +1,92 @@
+/* Library screen and its filter sheet. Scoped to .screen-library and the
+   #filters-dialog sheet; everything else comes from base.css and tokens.css. */
+
+/* ---------- Heading ---------- */
+.screen-library .lib-head { margin-bottom: var(--s-5); }
+.screen-library .lib-headline {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: var(--s-3); margin-bottom: var(--s-1);
+}
+.screen-library .lib-summary { color: var(--dim); }
+
+/* ---------- New-content banner ---------- */
+.screen-library .lib-new {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: var(--s-2) var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  margin-bottom: var(--s-4);
+  border: 1px solid var(--aisle); border-radius: var(--radius);
+  background: var(--seat);
+}
+.screen-library .lib-new p { flex: 1; }
+.screen-library .lib-new-actions { display: flex; gap: var(--s-2); }
+
+/* ---------- Search and Filters ---------- */
+.screen-library .lib-tools {
+  display: flex; gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+.screen-library .lib-search { position: relative; flex: 1; min-width: 0; }
+.screen-library .lib-search > .icon {
+  position: absolute; left: var(--s-3); top: 50%; translate: 0 -50%;
+  color: var(--dim); pointer-events: none;
+}
+.screen-library .lib-search .input { padding-left: 40px; padding-right: 44px; }
+.screen-library .lib-search-clear {
+  position: absolute; right: var(--s-1); top: 50%; translate: 0 -50%;
+  width: 36px; height: 36px;
+}
+.screen-library .lib-search-clear .icon { width: 16px; height: 16px; color: var(--dim); }
+.screen-library .lib-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 20px; height: 20px; padding: 0 6px;
+  border-radius: var(--radius);
+  background: var(--caption); color: var(--auditorium);
+  font-size: var(--fs-14); font-weight: 700;
+}
+
+/* ---------- Active-filter chips ---------- */
+.screen-library .lib-chips {
+  display: flex; flex-wrap: wrap; gap: var(--s-2);
+  margin-bottom: var(--s-3);
+}
+.screen-library .lib-chip {
+  display: inline-flex; align-items: center; gap: var(--s-1);
+  min-height: 32px; padding: 0 var(--s-2) 0 var(--s-3);
+  border: 1px solid var(--aisle); border-radius: var(--radius);
+  background: var(--seat); color: var(--projector);
+  font-size: var(--fs-14); font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.screen-library .lib-chip:hover { background: var(--seat-hover); }
+.screen-library .lib-chip .icon { width: 14px; height: 14px; color: var(--dim); }
+
+/* ---------- Empty states ---------- */
+.screen-library .lib-empty {
+  display: grid; gap: var(--s-3); justify-items: start;
+  padding: var(--s-7) 0;
+  color: var(--dim);
+}
+
+/* ---------- Filter sheet ---------- */
+#filters-dialog .lib-group { border: 0; margin: 0 0 var(--s-4); padding: 0; }
+#filters-dialog .lib-group legend { margin-bottom: var(--s-2); }
+#filters-dialog .lib-options { display: grid; gap: var(--s-1); }
+#filters-dialog .lib-option {
+  display: flex; align-items: center; gap: var(--s-2);
+  min-height: 32px; cursor: pointer;
+}
+#filters-dialog .lib-option input {
+  width: 18px; height: 18px; margin: 0; flex: none;
+  accent-color: var(--caption);
+}
+#filters-dialog .lib-check { margin-bottom: var(--s-4); }
+
+@media (min-width: 720px) {
+  #filters-dialog .lib-options { grid-template-columns: repeat(2, 1fr); column-gap: var(--s-4); }
+}
+@media (max-width: 719px) {
+  #filters-dialog .lib-option { min-height: var(--tap); }
+  .screen-library .lib-tools .button { padding: 0 var(--s-3); }
+}
