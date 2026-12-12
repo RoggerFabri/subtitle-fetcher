@@ -241,6 +241,8 @@ func (s *server) handleDeleteSubtitle(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "delete failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	s.db.Exec(`UPDATE files SET has_subtitle=0, subtitle_name='' WHERE id=?`, id)
+	// Resetting the attempt columns is deliberate: a subtitle the user deleted
+	// must never be auto-refetched by the retry sweep.
+	s.db.Exec(`UPDATE files SET has_subtitle=0, subtitle_name='', sub_attempts=0, sub_last_attempt='', sub_last_outcome='' WHERE id=?`, id)
 	jsonOK(w, map[string]any{"deleted": baseName(sp)})
 }

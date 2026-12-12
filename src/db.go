@@ -83,6 +83,9 @@ func openDB(_ string) (*sql.DB, error) {
 	db.Exec(`ALTER TABLE media ADD COLUMN air_status TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE media ADD COLUMN added_at TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE files ADD COLUMN added_at TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE files ADD COLUMN sub_attempts INTEGER NOT NULL DEFAULT 0`)
+	db.Exec(`ALTER TABLE files ADD COLUMN sub_last_attempt TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE files ADD COLUMN sub_last_outcome TEXT NOT NULL DEFAULT ''`)
 
 	// Seed the "seen everything up to here" pointer once. On an existing DB this
 	// runs after the ALTERs above, so all pre-existing rows have added_at='' and
