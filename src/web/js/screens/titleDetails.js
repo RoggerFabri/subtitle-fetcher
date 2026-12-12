@@ -1,6 +1,7 @@
-// The Details section of the Title view: the art carousel, parsed NFO
-// metadata, cast and the raw-XML toggle. Pure — returns HTML from the
-// nfoResponse; title.js owns the carousel index and fetch state.
+// The art carousel and parsed NFO parts of the Title view: the art figure
+// (with its dots overlay), the plot row and the details bits (genres, facts,
+// cast, raw-XML toggle). Pure — returns HTML from the NFO API response;
+// title.js owns the carousel index, the raw toggle and the fetch state.
 import { esc } from '../utils.js';
 import { icon } from '../icons.js';
 
@@ -33,14 +34,16 @@ export function artHTML(id, art, index) {
          <button type="button" class="icon-button tv-art-next" data-action="title.art" data-step="1" aria-label="Next image">${icon('chevron')}</button>
        </div>`
     : '';
-  // Dots stay in the DOM next to the bar; CSS shows one set per layout.
+  // The dots overlay the art itself: they sit inside the frame, and the strip
+  // ignores pointers so a swipe starting on it still pages the art — only the
+  // dots take taps. The chevron bar stays outside, for pointers.
   const dots = art.length > 1
     ? `<div class="tv-art-dots">${art.map((_, n) =>
         `<button type="button" class="tv-art-dot${n === i ? ' is-active' : ''}" data-action="title.art-go" data-index="${n}" aria-label="Image ${n + 1}"${n === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`
     : '';
   return `<figure class="tv-art">
-    <div class="tv-art-frame"><img class="tv-art-img" src="${src}" alt="${esc(item.label)}" loading="lazy"></div>
-    ${nav}${dots}
+    <div class="tv-art-frame"><img class="tv-art-img" src="${src}" alt="${esc(item.label)}" loading="lazy">${dots}</div>
+    ${nav}
   </figure>`;
 }
 
@@ -61,16 +64,25 @@ function rawHTML(raw, open) {
   </details>`;
 }
 
-export function detailsHTML(id, nfo, artIndex, rawOpen = false) {
-  const data = nfo?.data;
-  if (!data) return rawHTML(nfo?.raw || '', rawOpen); // unparseable NFO: still offer the raw file
+// The Plot row: tagline (when present) above the full plot. '' when the NFO
+// carries neither, so the card omits the row.
+export function plotHTML(nfoResp) {
+  const data = nfoResp?.data;
+  if (!data) return '';
+  const tagline = data.tagline ? `<p class="tv-tagline">${esc(data.tagline)}</p>` : '';
+  const plot = data.plot ? `<p class="tv-plot">${esc(data.plot)}</p>` : '';
+  return tagline + plot;
+}
+
+// The Details row's value: the parsed bits and the raw-NFO disclosure.
+// An unparseable NFO still offers the raw file.
+export function detailsBitsHTML(nfoResp, rawOpen = false) {
+  const data = nfoResp?.data;
+  if (!data) return rawHTML(nfoResp?.raw || '', rawOpen);
   const rows = facts(data);
   const genres = data.genres?.length ? `<p class="tv-genres">${esc(data.genres.join(', '))}</p>` : '';
-  return `${artHTML(id, nfo.art || [], artIndex)}
-    ${data.plot ? `<p class="tv-plot">${esc(data.plot)}</p>` : ''}
-    ${data.tagline ? `<p class="tv-tagline">${esc(data.tagline)}</p>` : ''}
-    ${genres}
+  return `${genres}
     ${rows.length ? `<dl class="tv-facts">${rows.map(([k, v]) => `<div class="tv-fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     ${castHTML(data.actors)}
-    ${rawHTML(nfo.raw || '', rawOpen)}`;
+    ${rawHTML(nfoResp.raw || '', rawOpen)}`;
 }

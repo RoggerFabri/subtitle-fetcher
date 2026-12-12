@@ -2,11 +2,15 @@
    it) and a full-screen sheet below. Scoped to .title-view; colours come only
    from tokens so light themes work unchanged. */
 
+/* Block, not grid: the sticky .tv-foot needs a containing block that spans
+   the whole scroll (a grid item's is its own area, which makes sticky inert),
+   in the sheet — where the view itself scrolls — and in the panel, where
+   #title-panel scrolls. Margins replace the old grid gap. */
 .title-view {
-  display: grid;
-  gap: var(--s-5);
+  display: block;
   padding: var(--s-4) var(--s-4) var(--s-7);
 }
+.title-view > * + * { margin-top: var(--s-5); }
 
 /* In the sheet the dialog is a flex column; the view is its scroller. */
 dialog.sheet--full .title-view {
@@ -34,6 +38,17 @@ dialog.sheet--full .title-view {
 }
 .tv-head-actions { display: flex; }
 
+/* The sticky Fetch bar: the same fetch-title action as the top bar, hidden
+   exactly when it is. Both hosts (--seat sheet, --seat panel) get the darker
+   --auditorium strip the sheet bar always used. */
+.tv-foot {
+  position: sticky; bottom: 0;
+  display: flex;
+  background: var(--auditorium);
+  border-top: 1px solid var(--aisle);
+  padding: var(--s-2) 0;
+}
+
 /* Mobile header: the name, then kind · coverage · strip as one dim line.
    .tv-head drops to block so the inline-level rows can share a line box
    (grid and flex would blockify them back apart). */
@@ -48,26 +63,47 @@ dialog.sheet--full .title-view {
   .tv-section { gap: var(--s-2); }
 }
 
-/* Sheet mode: the Fetch bar is the view's last child, pinned to the bottom.
-   The scroller must be block — a grid or flex item's containing block is its
-   own area, which makes sticky inert — so margins replace the grid gap. */
-@media (max-width: 719px) {
-  dialog.sheet--full .title-view { display: block; }
-  dialog.sheet--full .title-view > * + * { margin-top: var(--s-5); }
-  dialog.sheet--full .tv-head-actions {
-    position: sticky; bottom: 0;
-    background: var(--auditorium);
-    border-top: 1px solid var(--aisle);
-    padding: var(--s-2) 0;
-  }
-}
-
 /* ---------- Sections ---------- */
 
 .tv-section { display: grid; gap: var(--s-3); align-content: start; }
 .tv-section h3 { font-size: var(--fs-16); font-weight: 700; }
 .tv-section p { max-width: none; }
-.tv-section > .button { justify-self: start; align-self: start; }
+
+/* ---------- Rows card ---------- */
+
+/* One bordered card of label/value/action rows with hairline separators,
+   replacing the headed File/Matching/Details sections. */
+.tv-rows {
+  border: 1px solid var(--aisle);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.tv-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) var(--s-3);
+}
+.tv-row + .tv-row { border-top: 1px solid var(--aisle); }
+.tv-row-label { color: var(--dim); font-size: var(--fs-14); }
+.tv-row-value {
+  min-width: 0;
+  display: grid; gap: 2px;
+  text-align: right; overflow-wrap: anywhere;
+}
+.tv-row-actions {
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: var(--s-2);
+}
+/* Plot reads as prose: full width, left-aligned, no actions column. */
+.tv-row--plot { grid-template-columns: auto minmax(0, 1fr); }
+.tv-row--plot .tv-row-value { text-align: left; }
+@media (max-width: 719px) {
+  /* Actions drop to their own line so the value keeps room on a phone. */
+  .tv-row { grid-template-columns: auto minmax(0, 1fr); }
+  .tv-row-actions { grid-column: 1 / -1; }
+}
 
 /* Disclosure chevron on <summary>: the native marker is hidden. */
 .tv-season-head, .tv-raw summary { list-style: none; }
@@ -97,14 +133,10 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   gap: var(--s-1) var(--s-3);
   padding: var(--s-2) 0;
 }
-.tv-file--solo { grid-template-columns: minmax(0, 1fr) auto; }
 .tv-file-code { grid-column: 1; color: var(--dim); font-size: var(--fs-14); }
 .tv-file-main { grid-column: 2; display: grid; gap: 2px; min-width: 0; }
-.tv-file--solo .tv-file-main { grid-column: 1; }
 .tv-file-actions { grid-column: 3; }
-.tv-file--solo .tv-file-actions { grid-column: 2; }
-.tv-season-body .tv-file + .tv-file,
-.tv-files .tv-file + .tv-file { border-top: 1px solid var(--aisle); }
+.tv-season-body .tv-file + .tv-file { border-top: 1px solid var(--aisle); }
 .tv-file-name {
   min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -122,7 +154,7 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   /* One line per file: the base grid already gives code | name | actions;
      the name and .srt row join one ellipsized line, actions stay right. */
   .tv-file-main { display: flex; align-items: baseline; gap: 0; }
-  .tv-file-sub::before { content: '· '; }
+  .tv-file-main .tv-file-sub::before { content: '· '; }
   .title-view .button--small { min-height: var(--tap); }
   .tv-season-head { min-height: var(--tap); }
   .tv-raw summary { min-height: var(--tap); }
@@ -133,6 +165,7 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
 .tv-art { display: grid; gap: var(--s-2); justify-items: center; }
 /* Fixed box: stepping between portrait and landscape art never shifts layout. */
 .tv-art-frame {
+  position: relative;
   width: 100%; max-width: 100%; height: 300px;
   display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius);
@@ -145,20 +178,29 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
 .tv-art-bar { display: flex; align-items: center; gap: var(--s-2); }
 .tv-art-prev svg { transform: scaleX(-1); }
 .tv-art-cap { color: var(--dim); font-size: var(--fs-14); }
-/* Dots are the touch paging; the chevron bar is the pointer one. */
-.tv-art-dots { display: none; }
+/* Dots overlay the art's bottom centre in every layout; the chevron bar is
+   the pointer paging on wide screens. The strip itself ignores pointers so a
+   swipe that starts on it still pages the art — only the dots take taps. */
+.tv-art-dots {
+  position: absolute; left: 50%; bottom: var(--s-2); transform: translateX(-50%);
+  /* Wrap so many art images cannot stretch the frame. */
+  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2);
+  max-width: 100%;
+  pointer-events: none;
+}
+.tv-art-dot {
+  position: relative;
+  width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--aisle); cursor: pointer;
+  /* Keeps the dots visible over light art. */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--auditorium) 55%, transparent);
+  pointer-events: auto;
+}
+/* Transparent hit halo: >= 24px tap area around the 8px visual dot. */
+.tv-art-dot::before { content: ""; position: absolute; inset: -8px; }
+.tv-art-dot.is-active { background: var(--caption); }
 @media (max-width: 719px) {
   .tv-art-bar { display: none; }
-  /* Wrap so many art images cannot stretch the sheet; gap covers the row gap too. */
-  .tv-art-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2); max-width: 100%; }
-  .tv-art-dot {
-    position: relative;
-    width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%;
-    background: var(--aisle); cursor: pointer;
-  }
-  /* Transparent hit halo: >= 24px tap area around the 8px visual dot. */
-  .tv-art-dot::before { content: ""; position: absolute; inset: -8px; }
-  .tv-art-dot.is-active { background: var(--caption); }
 }
 
 .tv-tagline { color: var(--dim); }

@@ -1,7 +1,9 @@
-// The Title view: header, episodes/file, matching and details. It is a
-// right-hand panel (≥ 1024px) over the list, or a full-screen sheet below,
-// opening over the screen it came from. Closing always goes through the
-// router (closeTitle), so history and the underlying screen's scroll survive.
+// The Title view: header, a rows card (file, matching, details, plot), the
+// series episode block, and the Fetch button at the top and in a sticky bar.
+// It is a right-hand panel (≥ 1024px) over the list, or a full-screen sheet
+// below, opening over the screen it came from. Closing always goes through
+// the router (closeTitle), so history and the underlying screen's scroll
+// survive.
 import { state } from '../state.js';
 import { on } from '../events.js';
 import { findMedia, loadFiles, refreshReport } from '../data.js';
@@ -11,12 +13,12 @@ import { registerActions } from '../actions.js';
 import { openDialog, closeDialog, confirmDialog } from '../components/dialog.js';
 import { captionStrip, fileStrip } from '../components/captionStrip.js';
 import { coverageSentence } from '../components/titleRow.js';
-import { esc, toast, setBusy } from '../utils.js';
+import { esc, toast, setBusy, middleTruncate } from '../utils.js';
 import { icon } from '../icons.js';
 import { apiGetNfo, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
 import { groupBySeason, freshFileIds, subtitleSnapshot, filesToShow } from './titleData.js';
-import { detailsHTML, artHTML } from './titleDetails.js';
-import { episodesHTML } from './titleFiles.js';
+import { artHTML, plotHTML, detailsBitsHTML } from './titleDetails.js';
+import { episodesHTML, fileActions } from './titleFiles.js';
 import { openPicker } from '../dialogs/picker.js';
 import { openImdbPicker } from '../dialogs/imdb.js';
 import { openPreview } from '../dialogs/preview.js';
@@ -84,60 +86,104 @@ function headHTML(m, isSeries, files, fresh) {
     <p class="tv-meta">${meta.join('')}</p>
     <p class="tv-coverage">${esc(coverageSentence(m))}</p>
     <div class="tv-strip">${strip}</div>
-    ${mode === 'panel' ? fetchBar(m) : ''}
   </header>`;
 }
 
-// The Fetch bar. In the sheet it is the view's last child so the mobile CSS
-// can pin it to the bottom (sticky needs a containing block that spans the
-// scroll); the panel keeps it in the header, where the DOM must not change.
+// The Fetch action, rendered twice while the title is incomplete: once under
+// the header and once in the sticky .tv-foot. Both are hidden exactly when
+// the title is complete.
+function fetchButton(m) {
+  return `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
+}
+
 function fetchBar(m) {
-  return m.status === 'complete' ? ''
-    : `<div class="tv-head-actions"><button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button></div>`;
+  return m.status === 'complete' ? '' : `<div class="tv-head-actions">${fetchButton(m)}</div>`;
 }
 
-function matchingHTML(m) {
-  const body = m.imdb_id
-    ? `<p>IMDb id <a href="https://www.imdb.com/title/tt${encodeURIComponent(m.imdb_id)}/" target="_blank" rel="noopener">tt${esc(m.imdb_id)}</a></p>
-       <button type="button" class="button button--small button--quiet" data-action="title.imdb" data-id="${m.id}">Change…</button>`
-    : `<p class="text-dim">No IMDb id yet. Providers match by file name only.</p>
-       <button type="button" class="button button--small" data-action="title.imdb" data-id="${m.id}">Set IMDb id</button>`;
-  return `<section class="tv-section"><h3>Matching</h3>${body}</section>`;
+function footBar(m) {
+  return m.status === 'complete' ? '' : `<div class="tv-foot">${fetchButton(m)}</div>`;
 }
 
-function detailsSectionHTML(m) {
-  let body;
+// One card row: label left, value right, trailing actions. Rows without
+// actions (Plot) omit the third span.
+function rowHTML(label, value, actions = '') {
+  return `<div class="tv-row">
+    <span class="tv-row-label">${label}</span>
+    <span class="tv-row-value">${value}</span>
+    ${actions ? `<span class="tv-row-actions">${actions}</span>` : ''}
+  </div>`;
+}
+
+function fileCardRow(m, f, label) {
+  const sub = f.subtitle_name || '';
+  const subLine = f.has_subtitle && sub
+    ? `<span class="tv-file-sub" title="${esc(sub)}">${esc(middleTruncate(sub, 44))}</span>` : '';
+  return rowHTML(label,
+    `<span class="tv-file-name" title="${esc(f.name)}">${esc(middleTruncate(f.name, 44))}</span>${subLine}`,
+    fileActions(m, f));
+}
+
+function matchingRow(m) {
+  const value = m.imdb_id
+    ? `<a href="https://www.imdb.com/title/tt${encodeURIComponent(m.imdb_id)}/" target="_blank" rel="noopener">tt${esc(m.imdb_id)}</a>`
+    : '<span class="text-dim">No IMDb id yet. Providers match by file name only.</span>';
+  const actions = m.imdb_id
+    ? `<button type="button" class="button button--small button--quiet" data-action="title.imdb" data-id="${m.id}">Change…</button>`
+    : `<button type="button" class="button button--small" data-action="title.imdb" data-id="${m.id}">Set IMDb id</button>`;
+  return rowHTML('Matching', value, actions);
+}
+
+function detailsRow(m, resp) {
   if (m.has_nfo) {
     if (nfo.status === 'error') {
-      body = `<p class="text-dim">${esc(nfo.error)}</p>
-        <button type="button" class="button button--small" data-action="title.nfo-retry" data-id="${m.id}">Try again</button>`;
-    } else if (nfo.status === 'ready') {
-      body = detailsHTML(m.id, nfo.data, artIndex, rawOpen);
-    } else {
-      body = '<p class="text-dim">Loading…</p>';
+      return rowHTML('Details', `<span class="text-dim">${esc(nfo.error)}</span>`,
+        `<button type="button" class="button button--small" data-action="title.nfo-retry" data-id="${m.id}">Try again</button>`);
     }
-  } else if ((state.settings?.tmdb_api_key || '') !== '') {
-    body = `<p class="text-dim">No details yet.</p>
-      <button type="button" class="button button--small" data-action="title.backfill" data-id="${m.id}"${backfilling ? ' disabled' : ''}>Download details from TMDB</button>`;
-  } else {
-    body = `<p class="text-dim">No details yet.</p>
-      <p class="text-dim">Add a TMDB key in Settings to download details. <a href="#/settings/library">Open settings</a></p>`;
+    if (nfo.status === 'ready') return rowHTML('Details', detailsBitsHTML(resp, rawOpen));
+    return rowHTML('Details', '<span class="text-dim">Loading…</span>');
   }
-  return `<section class="tv-section"><h3>Details</h3>${body}</section>`;
+  if ((state.settings?.tmdb_api_key || '') !== '') {
+    return rowHTML('Details', '<span class="text-dim">No details yet.</span>',
+      `<button type="button" class="button button--small" data-action="title.backfill" data-id="${m.id}"${backfilling ? ' disabled' : ''}>Download details from TMDB</button>`);
+  }
+  return rowHTML('Details', '<span class="text-dim">No details yet. Add a TMDB key in Settings to download details. <a href="#/settings/library">Open settings</a></span>');
 }
 
-function viewHTML(m, files, fresh) {
+// The one card that replaces the headed File/Matching/Details sections.
+// Movie files get a row each (the label only on the first); series files live
+// in the season block below. `resp` is the NFO API response, or null.
+function rowsCardHTML(m, files, resp) {
+  const rows = [];
+  if (m.type !== 'series') {
+    if (!files) rows.push(rowHTML('File', '<span class="text-dim">Loading…</span>'));
+    else files.forEach((f, i) => rows.push(fileCardRow(m, f, i === 0 ? 'File' : '')));
+  }
+  rows.push(matchingRow(m));
+  rows.push(detailsRow(m, resp));
+  const plot = resp ? plotHTML(resp) : '';
+  if (plot) {
+    rows.push(`<div class="tv-row tv-row--plot"><span class="tv-row-label">Plot</span><span class="tv-row-value">${plot}</span></div>`);
+  }
+  return `<div class="tv-rows">${rows.join('')}</div>`;
+}
+
+export function viewHTML(m, files, fresh) {
   const isSeries = m.type === 'series';
   const groups = files ? groupBySeason(files) : null;
   if (groups && isSeries && !seasonsSeeded) {
     seasonsSeeded = true;
     for (const g of groups) if (g.files.some(f => !f.has_subtitle)) openSeasons.add(g.key);
   }
+  // nfo.data is the API response ({ data, art, raw }); "ready" gates the art
+  // overlay, the parsed bits and the plot row.
+  const resp = nfo.status === 'ready' ? nfo.data : null;
   return `<div class="title-view">
     ${headHTML(m, isSeries, files, fresh)}
-    ${episodesHTML(m, isSeries, groups, openSeasons)}
-    ${matchingHTML(m)}
-    ${detailsSectionHTML(m)}${mode === 'sheet' ? fetchBar(m) : ''}
+    ${fetchBar(m)}
+    ${resp?.art?.length ? artHTML(m.id, resp.art, artIndex) : ''}
+    ${rowsCardHTML(m, files, resp)}
+    ${isSeries ? episodesHTML(m, groups, openSeasons) : ''}
+    ${footBar(m)}
   </div>`;
 }
 

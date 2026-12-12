@@ -2,6 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { titleRow, coverageSentence } from '../../src/web/js/components/titleRow.js';
 
+// The Title view's markup (rows card, dual fetch bars, dots overlay). title.js
+// and the dialog modules touch the document at import time, so stub just
+// enough of it before the dynamic import — the pattern theme.test.mjs uses.
+const fakeEl = { addEventListener() {} };
+globalThis.document = { getElementById: () => fakeEl, addEventListener() {}, querySelector: () => null };
+globalThis.window = globalThis;
+globalThis.matchMedia = () => ({ matches: true });
+const { viewHTML } = await import('../../src/web/js/screens/title.js');
+const { artHTML } = await import('../../src/web/js/screens/titleDetails.js');
+
 const base = { id: 7, type: 'movie', name: 'X', total_count: 1, subtitles_count: 0, status: 'missing' };
 
 test('names from the filesystem are escaped', () => {
@@ -35,4 +45,49 @@ test('new markers', () => {
 test('series show their year, movies do not repeat it', () => {
   assert.match(titleRow({ ...base, type: 'series', year: 2015, total_count: 2 }), /class="title-year">2015</);
   assert.ok(!titleRow({ ...base, year: 2015 }).includes('title-year'));
+});
+
+const viewFile = { id: 3, name: 'movie.mkv', season: null, episode: null, has_subtitle: false, subtitle_name: '' };
+
+test('title view: one rows card replaces the headed sections', () => {
+  const html = viewHTML(base, [viewFile], new Set());
+  assert.match(html, /class="tv-rows"/);
+  assert.match(html, /class="tv-row-label">File</);
+  assert.match(html, /class="tv-row-value"/);
+  assert.match(html, /class="tv-row-label">Matching</);
+  assert.match(html, /class="tv-row-label">Details</);
+  assert.match(html, /data-action="title\.imdb"/, 'the matching action stays inline in the row');
+  assert.match(html, /data-action="fetch-file"[^>]*data-file="3"/, 'the per-file action stays inline in the row');
+  assert.ok(!html.includes('tv-section'), 'no headed File/Matching/Details sections left');
+});
+
+test('title view: fetch on top and in the sticky bar; none when complete', () => {
+  const html = viewHTML(base, [viewFile], new Set());
+  assert.equal(html.match(/data-action="fetch-title"/g).length, 2, 'top bar and sticky foot both carry it');
+  assert.match(html, /class="tv-head-actions"/);
+  assert.match(html, /class="tv-foot"/);
+  const done = viewHTML({ ...base, subtitles_count: 1, status: 'complete' }, [viewFile], new Set());
+  assert.equal(done.match(/data-action="fetch-title"/g)?.length ?? 0, 0);
+  assert.ok(!done.includes('tv-foot'));
+  assert.ok(!done.includes('tv-head-actions'));
+});
+
+test('title view: series keep the episode block below the card, no File row', () => {
+  const series = { ...base, type: 'series', total_count: 2 };
+  const files = [
+    { ...viewFile, id: 3, season: 1, episode: 1 },
+    { ...viewFile, id: 4, season: 1, episode: 2 },
+  ];
+  const html = viewHTML(series, files, new Set());
+  assert.match(html, /<h3>Episodes<\/h3>/);
+  assert.ok(html.indexOf('class="tv-rows"') < html.indexOf('Episodes'), 'the card comes first');
+  assert.ok(!html.includes('>File</span>'), 'series files live in the season rows, not the card');
+  assert.match(html, /data-action="fetch-season"/);
+});
+
+test('title view: the dots overlay sits inside the art frame', () => {
+  const html = artHTML(7, [{ name: 'poster.jpg', label: 'Poster' }, { name: 'fan.jpg', label: 'Fan' }], 0);
+  const frame = html.slice(html.indexOf('tv-art-frame'), html.indexOf('tv-art-bar'));
+  assert.ok(frame.includes('tv-art-dots'), 'the dots strip is inside the frame, over the image');
+  assert.match(html, /class="tv-art-dot is-active"/);
 });

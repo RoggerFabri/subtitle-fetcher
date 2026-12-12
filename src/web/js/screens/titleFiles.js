@@ -1,28 +1,31 @@
-// The Episodes / File section of the Title view: season blocks and file rows.
-// Pure HTML builders; title.js owns which seasons are open.
+// The Episodes section of the Title view (series): season blocks and their
+// file rows. Pure HTML builders; title.js owns which seasons are open. Movie
+// files live in the rows card instead, sharing the same per-file actions.
 import { esc, episodeCode, middleTruncate } from '../utils.js';
 import { icon } from '../icons.js';
 
-export function fileRow(m, f, withCode) {
-  const code = withCode ? episodeCode(f.season, f.episode) : '';
+// The per-file buttons, shared by the season rows and the card's File row.
+export function fileActions(m, f) {
+  const sub = f.subtitle_name || '';
+  if (f.has_subtitle) {
+    return `<button type="button" class="button button--small button--quiet" data-action="title.preview" data-file="${f.id}" data-name="${esc(sub)}">Preview</button>
+      <button type="button" class="button button--small button--quiet" data-action="title.delete" data-file="${f.id}" data-name="${esc(sub)}">Delete</button>`;
+  }
+  return `<button type="button" class="button button--small" data-action="fetch-file" data-id="${m.id}" data-file="${f.id}">Fetch</button>
+    <button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;
+}
+
+export function fileRow(m, f) {
   const sub = f.subtitle_name || '';
   const subLine = f.has_subtitle && sub
     ? `<span class="tv-file-sub" title="${esc(sub)}">${esc(middleTruncate(sub, 44))}</span>` : '';
-  let actions;
-  if (f.has_subtitle) {
-    actions = `<button type="button" class="button button--small button--quiet" data-action="title.preview" data-file="${f.id}" data-name="${esc(sub)}">Preview</button>
-      <button type="button" class="button button--small button--quiet" data-action="title.delete" data-file="${f.id}" data-name="${esc(sub)}">Delete</button>`;
-  } else {
-    actions = `<button type="button" class="button button--small" data-action="fetch-file" data-id="${m.id}" data-file="${f.id}">Fetch</button>
-      <button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;
-  }
-  return `<div class="tv-file${f.has_subtitle ? ' is-have' : ''}${withCode ? '' : ' tv-file--solo'}">
-    ${withCode ? `<span class="tv-file-code num">${code}</span>` : ''}
+  return `<div class="tv-file${f.has_subtitle ? ' is-have' : ''}">
+    <span class="tv-file-code num">${episodeCode(f.season, f.episode)}</span>
     <span class="tv-file-main">
       <span class="tv-file-name" title="${esc(f.name)}">${esc(middleTruncate(f.name, 44))}</span>
       ${subLine}
     </span>
-    <span class="tv-file-actions">${actions}</span>
+    <span class="tv-file-actions">${fileActions(m, f)}</span>
   </div>`;
 }
 
@@ -39,19 +42,14 @@ function seasonBlock(m, g, isOpen) {
       <span class="tv-season-count num">${g.withSubs} of ${g.files.length}</span>
       ${action}${note}
     </summary>
-    <div class="tv-season-body">${g.files.map(f => fileRow(m, f, true)).join('')}</div>
+    <div class="tv-season-body">${g.files.map(f => fileRow(m, f)).join('')}</div>
   </details>`;
 }
 
 // `groups` is groupBySeason(files), or null while no list is available yet.
-export function episodesHTML(m, isSeries, groups, openSeasons) {
-  const heading = isSeries ? 'Episodes' : 'File';
+export function episodesHTML(m, groups, openSeasons) {
   if (!groups) {
-    return `<section class="tv-section"><h3>${heading}</h3><p class="text-dim">Loading files…</p></section>`;
+    return `<section class="tv-section"><h3>Episodes</h3><p class="text-dim">Loading files…</p></section>`;
   }
-  if (!isSeries) {
-    const rows = groups.flatMap(g => g.files).map(f => fileRow(m, f, false)).join('');
-    return `<section class="tv-section"><h3>${heading}</h3><div class="tv-files">${rows}</div></section>`;
-  }
-  return `<section class="tv-section"><h3>${heading}</h3>${groups.map(g => seasonBlock(m, g, openSeasons.has(g.key))).join('')}</section>`;
+  return `<section class="tv-section"><h3>Episodes</h3>${groups.map(g => seasonBlock(m, g, openSeasons.has(g.key))).join('')}</section>`;
 }
