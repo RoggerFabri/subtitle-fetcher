@@ -1,0 +1,63 @@
+/* Library view cards (posters, banners, overview). Shared plumbing for the
+   view renderers; art reveal is driven by kit.js observeLazy adding .is-in. */
+
+.view-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+/* Aspect-ratio classes: posters 2/3, banners 5/1. */
+.view-card--poster { --ar: 2/3; }
+.view-card--banner { --ar: 5/1; }
+
+.view-card-media {
+  aspect-ratio: var(--ar, 2/3);
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--seat);
+}
+
+.view-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Reveal: hidden until observed, then rise into place. */
+.view-card img {
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.view-card.is-in img {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-card img,
+  .view-card.is-in img {
+    transform: none;
+    transition: opacity 0.3s ease;
+  }
+}
+
+/* Fallback tile: gradient hue comes from --tile-hue (kit.js hash), so no
+   hard-coded colours — the theme's own surface colour carries the rest. */
+.view-card-tile {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.5rem;
+  color: var(--projector);
+  background:
+    linear-gradient(160deg,
+      oklch(0.45 0.12 var(--tile-hue)),
+      oklch(0.3 0.08 var(--tile-hue)));
+}
