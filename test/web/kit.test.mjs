@@ -149,6 +149,21 @@ test('observeLazy reveals only after the image loads, and stops after disconnect
   assert.equal(img.src, undefined, 'no reveal after disconnect');
 });
 
+test('observeLazy stops the shimmer when the image errors', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
+  const img = stubImg({ src: '/api/media/9/art?name=poster.jpg' }, { card });
+  const root = { querySelectorAll: () => [img] };
+
+  observeLazy(root);
+  getInstance().fire([{ target: img, isIntersecting: true }]);
+  assert.ok(card.classes.has('is-loading'), 'card marked loading while the art is on its way');
+
+  img.fire('error');
+  assert.ok(!card.classes.has('is-loading'), 'shimmer stops when the art fails');
+  assert.ok(!card.classes.has('is-in'), 'a broken image never reveals');
+});
+
 test('observeLazy reveals immediately when the image is already complete', () => {
   const getInstance = stubIntersectionObserver();
   const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };

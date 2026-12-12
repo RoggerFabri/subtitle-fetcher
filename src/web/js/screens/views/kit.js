@@ -92,6 +92,9 @@ export function observeLazy(root) {
         reveal();
       } else {
         img.addEventListener('load', reveal, { once: true });
+        // Broken art: no reveal (the img stays hidden), but the shimmer must
+        // stop — the card was never revealed, so drop only the loading mark.
+        img.addEventListener('error', () => card.classList.remove('is-loading'), { once: true });
       }
     }
   });
