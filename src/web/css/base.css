@@ -138,7 +138,7 @@ small, .text-small { font-size: var(--fs-14); }
   font-size: var(--fs-16);
 }
 .input::placeholder { color: var(--dim); }
-.input:focus-visible, .select:focus-visible { outline-offset: 0; border-color: var(--caption); }
+.input:focus-visible, .select:focus-visible { border-color: var(--caption); }
 .select { appearance: none; padding-right: var(--s-6);
   background-image: linear-gradient(45deg, transparent 50%, var(--dim) 50%), linear-gradient(135deg, var(--dim) 50%, transparent 50%);
   background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;

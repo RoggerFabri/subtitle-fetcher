@@ -41,16 +41,32 @@ export async function startScan() {
   }
   polling = true;
   show({ current: 0, total: 0 });
+  let failures = 0;
+  let lost = false;
   try {
     for (;;) {
       await sleep(1000);
       let s;
-      try { s = await apiGetScanStatus(); } catch { continue; }
+      try {
+        s = await apiGetScanStatus();
+        failures = 0;
+      } catch {
+        // Ride out a blip; give up after ~15 s without an answer.
+        if (++failures >= 15) { lost = true; break; }
+        continue;
+      }
       if (!s.running) break;
       show(s);
     }
   } finally {
     polling = false;
+  }
+  if (lost) {
+    state.scan = { running: false, current: 0, total: 0, source: '' };
+    clearStatus('scan');
+    emit('scan');
+    toast('Lost contact with the server during the scan. Reload the page to see where it got to.', { type: 'error' });
+    return;
   }
   await finish('Scan finished');
 }

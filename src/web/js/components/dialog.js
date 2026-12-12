@@ -36,6 +36,7 @@ export function confirmDialog({ title, body = '', confirmLabel = 'Confirm', dang
     el.addEventListener('close', () => resolve(el.returnValue === 'ok'), { once: true });
     el.returnValue = '';
     openDialog(el);
-    el.querySelector('[value="ok"]')?.focus();
+    // Destructive confirms start on Cancel so Enter can't delete by accident.
+    el.querySelector(danger ? '[value="cancel"]' : '[value="ok"]')?.focus();
   });
 }

@@ -11,6 +11,7 @@ const PATHS = {
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.75"/>',
   external: '<path d="M14 4.5h5.5V10M19.5 4.5L11 13M17 14v5.5H4.5V7H10"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  spinner: '<path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   missing: '<rect x="3.5" y="14.5" width="17" height="3" rx="1"/><path d="M6 9.5h12"/>',

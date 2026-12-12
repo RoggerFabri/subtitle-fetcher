@@ -1,4 +1,5 @@
 // Stub until Task 4: shows the title name in the panel or sheet.
+import { state } from '../state.js';
 import { findMedia } from '../data.js';
 import { closeTitle } from '../router.js';
 import { openDialog, closeDialog } from '../components/dialog.js';
@@ -7,6 +8,12 @@ import { icon } from '../icons.js';
 
 const WIDE = window.matchMedia('(min-width: 1024px)');
 let openId = null;
+
+// Esc or a backdrop click closes the sheet natively; keep the route in step
+// so the same title can be reopened and back doesn't close something else.
+document.getElementById('title-sheet').addEventListener('close', () => {
+  if (state.route.name === 'title') closeTitle();
+});
 
 function host() {
   return WIDE.matches ? document.getElementById('title-panel') : document.getElementById('title-sheet');

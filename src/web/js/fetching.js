@@ -51,6 +51,8 @@ function resultToast(name, { downloaded = 0, failed = 0 }) {
 }
 
 async function run(key, mediaId, call, { quiet = false } = {}) {
+  // Same fetch already running (e.g. the queue and a click): don't start it twice.
+  if (blockedBy(key, mediaId)) return { downloaded: 0, failed: 0, skipped: true };
   const name = findMedia(mediaId)?.name || 'This title';
   state.busy.add(key);
   emit('busy', key);
@@ -67,13 +69,17 @@ async function run(key, mediaId, call, { quiet = false } = {}) {
   } catch (err) {
     result = { downloaded: 0, failed: 0, error: err.message };
     if (!quiet) toast(`"${name}": Fetch failed. Check that the server is running.`, { type: 'error' });
+  }
+  // Stay busy until the refreshed counts are on screen, so the button can't
+  // be pressed again against stale data.
+  try {
+    const hadFiles = state.filesById.has(mediaId);
+    await refreshReport();
+    if (hadFiles) await loadFiles(mediaId, { force: true }).catch(() => {});
   } finally {
     state.busy.delete(key);
+    emit('busy', key);
   }
-  const hadFiles = state.filesById.has(mediaId);
-  await refreshReport();
-  if (hadFiles) await loadFiles(mediaId, { force: true }).catch(() => {});
-  emit('busy', key);
   return result;
 }
 

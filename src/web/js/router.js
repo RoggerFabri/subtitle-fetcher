@@ -31,28 +31,37 @@ export function nextRoute(prev, parsed) {
   return { ...parsed, base: parsed.name };
 }
 
-function apply() {
-  state.route = nextRoute(state.route, parseHash(location.hash));
+// Reads the route from the URL. Fragments that are not routes (the skip
+// link's "#screen") are ignored so they never switch screens.
+export function syncFromLocation() {
+  const hash = location.hash;
+  if (hash && !hash.startsWith('#/')) return;
+  state.route = nextRoute(state.route, parseHash(hash));
   emit('route', state.route);
 }
 
 // In-app navigation pushes entries tagged { sf: true }: an entry with that tag
 // always has an in-app entry before it, which is what closeTitle relies on.
 export function startRouter() {
-  window.addEventListener('popstate', apply);
+  window.addEventListener('popstate', syncFromLocation);
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[href^="#/"]');
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return;
     e.preventDefault();
     navigate(a.getAttribute('href'));
   });
-  apply();
+  syncFromLocation();
 }
 
+// Title → title replaces the entry, so one close always returns to the list.
 export function navigate(hash) {
   if (location.hash === hash) return;
-  history.pushState({ sf: true }, '', hash);
-  apply();
+  if (state.route.name === 'title' && parseHash(hash).name === 'title') {
+    history.replaceState(history.state, '', hash);
+  } else {
+    history.pushState({ sf: true }, '', hash);
+  }
+  syncFromLocation();
 }
 
 // Closing a title goes back when the title was opened in-app, so the phone back
@@ -63,6 +72,6 @@ export function closeTitle() {
     history.back();
   } else {
     history.replaceState(null, '', `#/${state.route.base}`);
-    apply();
+    syncFromLocation();
   }
 }

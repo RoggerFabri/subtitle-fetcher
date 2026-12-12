@@ -15,8 +15,11 @@ function label(withSubs, total) {
   return `${withSubs.toLocaleString('en')} of ${total.toLocaleString('en')} with subtitles`;
 }
 
-function seg(on, extra = '') {
-  return `<i class="cs-seg ${on ? 'is-on' : 'is-off'}${extra}"></i>`;
+// freshIndex ≥ 0 animates the segment, staggered by its position among fresh ones.
+function seg(on, freshIndex = -1) {
+  const fresh = freshIndex >= 0;
+  const cls = `cs-seg ${on ? 'is-on' : 'is-off'}${fresh ? ' is-fresh' : ''}`;
+  return `<i class="${cls}"${fresh ? ` style="--i:${freshIndex}"` : ''}></i>`;
 }
 
 export function captionStrip({ total, withSubs }) {
@@ -29,7 +32,7 @@ export function fileStrip(files, { fresh = new Set() } = {}) {
   let freshIndex = 0;
   const segs = files.map(f => {
     if (!f.has_subtitle || !fresh.has(f.id)) return seg(f.has_subtitle);
-    return seg(true, ` is-fresh" style="--i:${freshIndex++}`);
+    return seg(true, freshIndex++);
   }).join('');
   return `<span class="caption-strip caption-strip--files" role="img" aria-label="${label(withSubs, files.length)}">${segs}</span>`;
 }
