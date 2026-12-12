@@ -25,6 +25,16 @@ test('begin disconnects the previous observer and hands out a fresh stamp', () =
   assert.equal(state.disconnected, 1, 'the replaced render is disconnected');
 });
 
+test('settle observes art-only cards from first paint, before any src exists', () => {
+  const state = stubObserver();
+  const grid = createLazyGrid();
+  // Markup-only card: data-art present, data-src still out (art list pending).
+  const artOnly = { dataset: { art: '7' } };
+  const s = grid.begin();
+  grid.settle(s, { querySelectorAll: () => [artOnly] }, true);
+  assert.deepEqual(state.observed, [artOnly], 'the observer tracks the card before hydration fills it');
+});
+
 test('settle drops art from a stale render or a dead screen', () => {
   const state = stubObserver();
   const grid = createLazyGrid();

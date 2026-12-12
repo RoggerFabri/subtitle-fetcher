@@ -68,36 +68,63 @@ export function fallbackTile(name) {
   return `<div class="view-card-tile" style="--tile-hue:${hue}" aria-hidden="true">${esc(initials)}</div>`;
 }
 
-// One observer for a rendered view: each img[data-src] starts loading when it
-// scrolls into sight, and reveals once the image has actually arrived (warm
-// cache reveals immediately). Returns the disconnect the screen calls on
-// re-render, so a view switch never leaks observers or reveals stale cards.
+// Imgs currently in the viewport, filled by the observer callback and
+// consulted by pumpArt. A WeakSet, so imgs of replaced renders get GC'd
+// along with the nodes.
+const intersecting = new WeakSet();
+
+// Start one art img: assign its src, mark the card loading, reveal once the
+// image has actually arrived (warm cache reveals at once), drop the shimmer
+// on error. Callers have checked data-src exists.
+function startArt(img, card) {
+  img.src = img.dataset.src;
+  delete img.dataset.src;
+  if (!card) return;
+  card.classList.add('is-loading');
+  const reveal = () => {
+    card.classList.remove('is-loading');
+    card.classList.add('is-in');
+  };
+  if (img.complete) {
+    reveal();
+  } else {
+    img.addEventListener('load', reveal, { once: true });
+    // Broken art: no reveal (the img stays hidden), but the shimmer must
+    // stop — the card was never revealed, so drop only the loading mark.
+    img.addEventListener('error', () => card.classList.remove('is-loading'), { once: true });
+  }
+}
+
+// Called by the hydrators the moment data-src lands: an img already in sight
+// starts loading (and shimmering) at once, instead of waiting for the whole
+// grid's art lists to resolve. Off-screen or replaced imgs no-op — the
+// observer catches them on the next entry, or isConnected covers the
+// fallback-tile replacement.
+export function pumpArt(img) {
+  if (!img?.isConnected || !intersecting.has(img) || !img.dataset?.src) return;
+  startArt(img, img.closest?.('.view-card'));
+}
+
+// One observer for a rendered view: watches every img[data-art] (present
+// from first paint, before any art list resolves). An img that scrolls into
+// sight starts loading when its data-src is there — now (observer callback)
+// or later (a hydrator's pumpArt) — and reveals once the image has actually
+// arrived (warm cache reveals immediately). Returns the disconnect the screen
+// calls on re-render, so a view switch never leaks observers or reveals
+// stale cards.
 export function observeLazy(root) {
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
       const img = entry.target;
-      const src = img.dataset?.src;
-      if (!src) continue;
-      img.src = src;
-      delete img.dataset.src;
-      const card = img.closest?.('.view-card');
-      if (!card) continue;
-      card.classList.add('is-loading');
-      const reveal = () => {
-        card.classList.remove('is-loading');
-        card.classList.add('is-in');
-      };
-      if (img.complete) {
-        reveal();
-      } else {
-        img.addEventListener('load', reveal, { once: true });
-        // Broken art: no reveal (the img stays hidden), but the shimmer must
-        // stop — the card was never revealed, so drop only the loading mark.
-        img.addEventListener('error', () => card.classList.remove('is-loading'), { once: true });
+      if (!entry.isIntersecting) {
+        intersecting.delete(img);
+        continue;
       }
+      intersecting.add(img);
+      if (img.dataset?.src) startArt(img, img.closest?.('.view-card'));
+      // Still art-less: a hydrator's pumpArt starts it when data-src lands.
     }
   });
-  for (const img of root.querySelectorAll('img[data-src]')) observer.observe(img);
+  for (const img of root.querySelectorAll('img[data-art]')) observer.observe(img);
   return () => observer.disconnect();
 }

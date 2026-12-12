@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { artURL, fallbackTile, observeLazy } from '../../src/web/js/screens/views/kit.js';
+import { artURL, fallbackTile, observeLazy, pumpArt } from '../../src/web/js/screens/views/kit.js';
 
 // fetch stub: counts calls, resolves with a canned {items:[...]} body.
 function stubFetch(items) {
@@ -105,12 +105,15 @@ function stubIntersectionObserver() {
   return () => instance;
 }
 
-// img stub with one-shot 'load' capture, so a test can fire load explicitly.
+// img stub with one-shot 'load'/'error' capture, so a test can fire them
+// explicitly. isConnected defaults true; a test flips it for the replaced-card
+// path.
 function stubImg(dataset, opts = {}) {
   const listeners = {};
   return {
     dataset,
     complete: opts.complete ?? false,
+    isConnected: opts.isConnected ?? true,
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
     fire(type) { for (const fn of listeners[type] || []) fn(); },
     closest() { return opts.card; },
@@ -147,6 +150,81 @@ test('observeLazy reveals only after the image loads, and stops after disconnect
   img.src = undefined;
   getInstance().fire([{ target: img, isIntersecting: true }]);
   assert.equal(img.src, undefined, 'no reveal after disconnect');
+});
+
+test('first-open path: an art-only img that scrolls into view starts when data-src lands later', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
+  // Rendered card: data-art present from markup, data-src only once the art
+  // list resolves (the cold-cache first-open order).
+  const img = stubImg({ art: '42' }, { card });
+  const root = { querySelectorAll: () => [img] };
+
+  observeLazy(root);
+  assert.deepEqual(getInstance().observed, [img], 'art-only imgs are observed from first paint');
+
+  // Scrolls into view while the art list is still out: nothing to start yet.
+  getInstance().fire([{ target: img, isIntersecting: true }]);
+  assert.equal(img.src, undefined, 'no src until the art list resolves');
+  assert.ok(!card.classes.has('is-loading'), 'nothing to shimmer before there is art');
+
+  // Hydration lands the URL; pumpArt must start it at once instead of
+  // waiting for the rest of the grid (the bug: no shimmer on first open).
+  img.dataset.src = '/api/media/42/art?name=poster.jpg';
+  pumpArt(img);
+  assert.equal(img.src, '/api/media/42/art?name=poster.jpg', 'pumpArt swaps the src');
+  assert.equal(img.dataset.src, undefined, 'data-src consumed');
+  assert.ok(card.classes.has('is-loading'), 'shimmer from the moment src is assigned');
+  assert.ok(!card.classes.has('is-in'), 'not revealed until the image loads');
+
+  img.fire('load');
+  assert.ok(card.classes.has('is-in'), 'reveals once the load fires');
+  assert.ok(!card.classes.has('is-loading'), 'loading ends when the card reveals');
+});
+
+test('pumpArt keeps off-screen art lazy until it scrolls into view', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
+  const img = stubImg({ art: '43' }, { card });
+  observeLazy({ querySelectorAll: () => [img] });
+  // No isIntersecting entry fired: the card is below the fold.
+
+  img.dataset.src = '/api/media/43/art?name=poster.jpg';
+  pumpArt(img);
+  assert.equal(img.src, undefined, 'off-screen art keeps its src unassigned');
+  assert.ok(!card.classes.has('is-loading'), 'off-screen cards never shimmer');
+
+  // Scrolling into view starts it through the observer.
+  getInstance().fire([{ target: img, isIntersecting: true }]);
+  assert.equal(img.src, '/api/media/43/art?name=poster.jpg');
+  assert.ok(card.classes.has('is-loading'));
+});
+
+test('pumpArt no-ops once the img scrolled back out of view', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
+  const img = stubImg({ art: '45' }, { card });
+  observeLazy({ querySelectorAll: () => [img] });
+
+  getInstance().fire([{ target: img, isIntersecting: true }]);  // enters, still art-less
+  getInstance().fire([{ target: img, isIntersecting: false }]); // scrolls away again
+  img.dataset.src = '/api/media/45/art?name=poster.jpg';
+  pumpArt(img);
+  assert.equal(img.src, undefined, 'art that left the viewport stays lazy');
+  assert.ok(!card.classes.has('is-loading'));
+});
+
+test('pumpArt no-ops for an img replaced out of the DOM (fallback tile)', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
+  const img = stubImg({ art: '44' }, { card });
+  observeLazy({ querySelectorAll: () => [img] });
+  getInstance().fire([{ target: img, isIntersecting: true }]);
+  img.isConnected = false; // the media slot swapped in a fallback tile
+  img.dataset.src = '/api/media/44/art?name=poster.jpg';
+  pumpArt(img);
+  assert.equal(img.src, undefined, 'a detached img never starts');
+  assert.ok(!card.classes.has('is-loading'));
 });
 
 test('observeLazy stops the shimmer when the image errors', () => {

@@ -16,8 +16,9 @@ export function createLazyGrid() {
       off = null;
       return ++seq;
     },
-    // Call when hydration resolves: install the reveal observer only if this
-    // render is still the latest one and the screen is still alive.
+    // Call right after rendering the markup, before hydration starts: install
+    // the reveal observer only if this render is still the latest one and the
+    // screen is still alive.
     settle(stamp, container, alive) {
       if (stamp !== seq || !alive) return;
       off = observeLazy(container);

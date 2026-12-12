@@ -7,7 +7,7 @@
 
 import { esc, fmt, plural } from '../../utils.js';
 import { coverageSentence } from '../../components/titleRow.js';
-import { artURL, fallbackTile } from './kit.js';
+import { artURL, fallbackTile, pumpArt } from './kit.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -67,7 +67,9 @@ export function overviewHTML(items, opts = {}) {
 // Fill every row's thumb slot once its poster resolves. Rows whose screen
 // has been re-rendered away (isConnected false) are left alone. Art-less
 // titles get the fallback tile in the media slot; titles WITH a poster get
-// data-src and stay invisible until the screen's observeLazy reveals them.
+// data-src — pumpArt starts an in-sight img at once, so its shimmer shows
+// from first paint — and stay invisible until the screen's observeLazy
+// reveals them.
 export async function hydrateOverview(root, items) {
   const byId = new Map(items.map(m => [String(m.id), m]));
   await Promise.all([...root.querySelectorAll('img[data-art]')].map(async (img) => {
@@ -77,6 +79,7 @@ export async function hydrateOverview(root, items) {
     if (!img.isConnected) return;
     if (url) {
       img.dataset.src = url;
+      pumpArt(img);
       return;
     }
     const media = img.closest?.('.view-card-media');

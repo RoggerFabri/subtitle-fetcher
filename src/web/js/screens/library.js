@@ -226,12 +226,13 @@ function refresh() {
     : null;
   if (card && visible.length > 0) {
     listEl.innerHTML = card[0](visible);
-    // Art resolves after the markup: observe once it lands so anything
-    // already in sight reveals. A newer refresh (or unmount) wins; its own
-    // render owns the observer from then on.
-    card[1](listEl, visible).then(() => {
-      grid.settle(seq, listEl, built);
-    });
+    // Observe from first paint: cards in sight shimmer while their art list
+    // is still resolving, and each hydrator's pumpArt starts an img the
+    // moment its data-src lands — no waiting for the whole grid. A newer
+    // refresh (or unmount) wins; its own render owns the observer from then
+    // on.
+    grid.settle(seq, listEl, built);
+    card[1](listEl, visible);
   } else {
     listEl.innerHTML = listHTML(visible);
   }

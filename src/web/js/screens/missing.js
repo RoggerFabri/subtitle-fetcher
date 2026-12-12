@@ -268,11 +268,12 @@ export function update() {
     : null;
   if (card && items.length > 0) {
     const gridEl = root.querySelector('.view-grid');
-    // Art resolves after the markup: observe once it lands so anything
-    // already in sight reveals. A newer update (or unmount) wins.
-    card[1](gridEl, items).then(() => {
-      grid.settle(seq, gridEl, root);
-    });
+    // Observe from first paint: cards in sight shimmer while their art list
+    // is still resolving, and each hydrator's pumpArt starts an img the
+    // moment its data-src lands. A newer update (or unmount) wins; its own
+    // render owns the observer from then on.
+    grid.settle(seq, gridEl, root);
+    card[1](gridEl, items);
   }
 }
 

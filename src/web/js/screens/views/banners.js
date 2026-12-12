@@ -7,7 +7,7 @@
 
 import { esc } from '../../utils.js';
 import { coverageSentence } from '../../components/titleRow.js';
-import { artURL, fallbackTile } from './kit.js';
+import { artURL, fallbackTile, pumpArt } from './kit.js';
 
 // One card. The Fetch button (only in the Missing screen's fetch view, and
 // never for a complete title — same rule as the rows list and posters) sits
@@ -37,8 +37,9 @@ export function bannersHTML(items, opts = {}) {
 // Fill every card's art slot once its backdrop resolves (artURL falls back
 // to the poster, then null). Cards whose screen has been re-rendered away
 // (isConnected false) are left alone. Art-less titles get the fallback tile
-// in the media slot; titles WITH art get data-src and stay invisible until
-// the screen's observeLazy reveals them.
+// in the media slot; titles WITH art get data-src — pumpArt starts an
+// in-sight img at once, so its shimmer shows from first paint — and stay
+// invisible until the screen's observeLazy reveals them.
 export async function hydrateBanners(root, items) {
   const byId = new Map(items.map(m => [String(m.id), m]));
   await Promise.all([...root.querySelectorAll('img[data-art]')].map(async (img) => {
@@ -48,6 +49,7 @@ export async function hydrateBanners(root, items) {
     if (!img.isConnected) return;
     if (url) {
       img.dataset.src = url;
+      pumpArt(img);
       return;
     }
     const media = img.closest?.('.view-card-media');
