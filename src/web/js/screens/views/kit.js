@@ -5,9 +5,24 @@
 import { esc } from '../../utils.js';
 
 // The backend normalises art labels to "Poster"/"Backdrop"/"Thumb" (nfo.go
-// artLabelAndRank); match those, never filename stems.
+// artLabelAndRank); match those, never filename stems. Series folders often
+// ship only season posters ("Season 1 Poster" for season01-poster.jpg), so
+// the lowest-numbered one stands in when there is no real poster.
 const BACKDROP_LABEL = 'Backdrop';
 const POSTER_LABEL = 'Poster';
+const SEASON_POSTER = /^Season (\d+) Poster/;
+
+// The lowest-numbered season poster, or null. Numeric compare, so Season 2
+// beats Season 10 regardless of list order.
+function seasonPoster(list) {
+  let best = null;
+  let bestNo = Infinity;
+  for (const a of list) {
+    const m = SEASON_POSTER.exec(a.label || '');
+    if (m && Number(m[1]) < bestNo) { bestNo = Number(m[1]); best = a; }
+  }
+  return best;
+}
 
 // mediaId -> Promise<Array>. Kept module-level so scrolling back never
 // refetches and the grid (poster) and overview (backdrop) views of the same
@@ -29,9 +44,10 @@ function artList(mediaId) {
 
 export async function artURL(mediaId, prefer) {
   const list = await artList(mediaId);
+  const poster = list.find(a => a.label === POSTER_LABEL) || seasonPoster(list);
   const wanted = prefer === 'backdrop'
-    ? list.find(a => a.label === BACKDROP_LABEL) || list.find(a => a.label === POSTER_LABEL)
-    : list.find(a => a.label === POSTER_LABEL);
+    ? list.find(a => a.label === BACKDROP_LABEL) || poster
+    : poster;
   if (!wanted) return null;
   return `/api/media/${mediaId}/art?name=${encodeURIComponent(wanted.name)}`;
 }

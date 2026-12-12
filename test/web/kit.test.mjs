@@ -34,6 +34,26 @@ test('artURL falls back to the poster when no backdrop exists', async () => {
   assert.equal(url, '/api/media/103/art?name=poster.jpg');
 });
 
+const SEASON1 = { name: 'season01-poster.jpg', label: 'Season 1 Poster' };
+const SEASON2 = { name: 'season02-poster.jpg', label: 'Season 2 Poster' };
+
+test('artURL falls back to the lowest-numbered season poster', async () => {
+  // Season folders often ship only season01-poster.jpg & friends.
+  stubFetch([SEASON2, SEASON1]);
+  assert.equal(await artURL(108, 'poster'), '/api/media/108/art?name=season01-poster.jpg');
+});
+
+test('artURL prefers a real Poster over season posters', async () => {
+  stubFetch([SEASON1, POSTER, BACKDROP]);
+  assert.equal(await artURL(109, 'poster'), '/api/media/109/art?name=poster.jpg');
+  assert.equal(await artURL(109, 'backdrop'), '/api/media/109/art?name=fanart.jpg');
+});
+
+test('the backdrop chain ends in the season poster fallback', async () => {
+  stubFetch([SEASON1]);
+  assert.equal(await artURL(110, 'backdrop'), '/api/media/110/art?name=season01-poster.jpg');
+});
+
 test('artURL returns null on an empty list', async () => {
   stubFetch([]);
   assert.equal(await artURL(104, 'poster'), null);
