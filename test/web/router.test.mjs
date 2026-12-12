@@ -26,6 +26,19 @@ test('empty and unknown hashes go to library', () => {
   }
 });
 
+test('missing hash opens the missing screen', () => {
+  assert.deepEqual(parseHash('#/missing'), { name: 'missing', params: {} });
+  assert.deepEqual(parseHash(''), { name: 'library', params: {} });
+});
+
+test('titles opened over missing keep missing as base', () => {
+  const m = nextRoute(null, parseHash('#/missing'));
+  assert.equal(m.base, 'missing');
+  const t = nextRoute(m, parseHash('#/title/5'));
+  assert.equal(t.name, 'title');
+  assert.equal(t.base, 'missing');
+});
+
 test('library and settings sections', () => {
   assert.deepEqual(parseHash('#/library'), { name: 'library', params: {} });
   assert.deepEqual(parseHash('#/settings'), { name: 'settings', params: { section: 'providers' } });

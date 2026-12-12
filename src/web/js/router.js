@@ -9,6 +9,8 @@ export function parseHash(hash) {
   switch (parts[0]) {
     case 'library':
       return { name: 'library', params: {} };
+    case 'missing':
+      return { name: 'missing', params: {} };
     case 'settings': {
       const section = SETTINGS_SECTIONS.includes(parts[1]) ? parts[1] : 'providers';
       return { name: 'settings', params: { section } };
