@@ -19,6 +19,7 @@ import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/v
 import { createLazyGrid } from './views/lazyGrid.js';
 import { postersHTML, hydratePosters } from './views/posters.js';
 import { bannersHTML, hydrateBanners } from './views/banners.js';
+import { overviewHTML, hydrateOverview } from './views/overview.js';
 
 // Chip labels for the active filters; sort and search text get no chip.
 const CHIP_LABELS = {
@@ -199,7 +200,7 @@ function buildShell() {
     searchInput.focus();
   });
   // View dispatch: a switch re-renders, and refresh() picks the renderer for
-  // the current view (posters and banners today; overview arrives in Task 6).
+  // the current view (posters, banners and overview render cards; rows the list).
   bindViewSwitcher(root, () => refresh());
   built = true;
 }
@@ -219,13 +220,16 @@ function refresh() {
   const visible = applyFilters(state.media, filters);
   const seq = grid.begin();
   const view = currentView();
-  if ((view === 'posters' || view === 'banners') && visible.length > 0) {
-    const isBanner = view === 'banners';
-    listEl.innerHTML = isBanner ? bannersHTML(visible) : postersHTML(visible);
+  const card = view === 'posters' ? [postersHTML, hydratePosters]
+    : view === 'banners' ? [bannersHTML, hydrateBanners]
+    : view === 'overview' ? [overviewHTML, hydrateOverview]
+    : null;
+  if (card && visible.length > 0) {
+    listEl.innerHTML = card[0](visible);
     // Art resolves after the markup: observe once it lands so anything
     // already in sight reveals. A newer refresh (or unmount) wins; its own
     // render owns the observer from then on.
-    (isBanner ? hydrateBanners : hydratePosters)(listEl, visible).then(() => {
+    card[1](listEl, visible).then(() => {
       grid.settle(seq, listEl, built);
     });
   } else {

@@ -20,6 +20,7 @@ import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/v
 import { createLazyGrid } from './views/lazyGrid.js';
 import { postersHTML, hydratePosters } from './views/posters.js';
 import { bannersHTML, hydrateBanners } from './views/banners.js';
+import { overviewHTML, hydrateOverview } from './views/overview.js';
 
 const TYPE_KEY = 'sf.missing.type';
 const TYPES = ['all', 'movies', 'series'];
@@ -85,12 +86,13 @@ function rowHtml(m) {
   return titleRow(m, { secondary: choose });
 }
 
-// The list area for the current view. Posters and banners get the
-// fetch-action grids; every other view (until Task 6 lands) gets the rows list.
+// The list area for the current view. Posters, banners and overview get the
+// fetch-action grids; every other view gets the rows list.
 function listView(items) {
   const view = currentView();
   if (view === 'posters') return postersHTML(items, { actions: 'fetch' });
   if (view === 'banners') return bannersHTML(items, { actions: 'fetch' });
+  if (view === 'overview') return overviewHTML(items, { actions: 'fetch' });
   return `<div class="title-list">${items.map(rowHtml).join('')}</div>`;
 }
 
@@ -228,7 +230,7 @@ export function update() {
     : '<p class="subtitle-text">Every file has subtitles.</p>';
   // The view switcher stays on the screen even when nothing is missing; the
   // type toggle only makes sense with incomplete titles. listView() picks the
-  // renderer (posters and banners today; overview arrives in Task 6).
+  // renderer (posters, banners and overview render cards).
   const filterRow = `<div class="missing-filter">
     ${viewSwitcherHTML(currentView())}
     ${missingFiles > 0 ? typeToggle() : ''}
@@ -242,11 +244,15 @@ export function update() {
   root.innerHTML = `<div class="missing-hero">${hero}</div>${below}`;
   applyBusy(root);
   const view = currentView();
-  if ((view === 'posters' || view === 'banners') && items.length > 0) {
+  const card = view === 'posters' ? [postersHTML, hydratePosters]
+    : view === 'banners' ? [bannersHTML, hydrateBanners]
+    : view === 'overview' ? [overviewHTML, hydrateOverview]
+    : null;
+  if (card && items.length > 0) {
     const gridEl = root.querySelector('.view-grid');
     // Art resolves after the markup: observe once it lands so anything
     // already in sight reveals. A newer update (or unmount) wins.
-    (view === 'banners' ? hydrateBanners : hydratePosters)(gridEl, items).then(() => {
+    card[1](gridEl, items).then(() => {
       grid.settle(seq, gridEl, root);
     });
   }
