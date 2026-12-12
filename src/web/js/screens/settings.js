@@ -1,8 +1,7 @@
-// The Settings screen: Providers, Library and Backup, one section per route
-// (#/settings/{section}). Providers and Library edits live in a module-level
-// draft that survives section switches; a sticky bar offers Save/Discard while
-// it differs from the saved settings, and leaving the screen with a dirty
-// draft asks first.
+// The Settings screen: Providers, Library, Backup and Appearance, one section
+// per route (#/settings/{section}). Providers and Library edits live in a
+// module-level draft that survives section switches; a sticky bar offers
+// Save/Discard while it differs from the saved settings, and leaving asks first.
 import { state } from '../state.js';
 import { on } from '../events.js';
 import { registerActions } from '../actions.js';
@@ -18,9 +17,9 @@ import {
   apiAutoIMDB, apiAutoIMDBStatus, apiBackfillAllNfo,
 } from '../api.js';
 import {
-  PROVIDERS, autoScanOptions, toDraft, toPayload, moveProvider, isDirty, testResultText,
-  nextDraft,
+  PROVIDERS, autoScanOptions, toDraft, toPayload, moveProvider, isDirty, testResultText, nextDraft,
 } from './settingsModel.js';
+import { appearanceHTML, bindAppearance } from './settingsAppearance.js';
 
 // One entry per section: the nav, the phone switcher and the route all read
 // from here, so adding a section is one line.
@@ -28,6 +27,7 @@ const SECTIONS = [
   { id: 'providers', label: 'Providers' },
   { id: 'library', label: 'Library' },
   { id: 'backup', label: 'Backup' },
+  { id: 'appearance', label: 'Appearance' },
 ];
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -72,6 +72,7 @@ function renderAll() {
 }
 
 function sectionHTML() {
+  if (section === 'appearance') return appearanceHTML();
   if (section === 'library') return libraryHTML();
   if (section === 'backup') return backupHTML();
   return providersHTML();
@@ -208,7 +209,6 @@ function refreshDerived() {
     hint.textContent = tm.hint;
   }
 }
-
 // ---------- Long-running actions ----------
 
 async function runImdb(btn) {
@@ -341,7 +341,6 @@ function onDocClick(e) {
     navigate(href);
   });
 }
-
 // ---------- Actions and wiring ----------
 
 registerActions({
@@ -397,6 +396,8 @@ registerActions({
 });
 
 function wireRoot() {
+  // Theme radios apply immediately and never touch the draft; cleanup rides offs.
+  offs.push(bindAppearance(root));
   root.addEventListener('input', (e) => {
     const el = e.target.closest('[data-field]');
     if (!el || !draft) return;

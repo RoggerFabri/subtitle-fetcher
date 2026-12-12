@@ -29,6 +29,8 @@
   --caption: #F2CF3B;      /* subtitle yellow: "has a subtitle", focus, hero */
   --cue-miss: #FF8C7A;     /* errors and destructive actions only */
   --edge: #000000;         /* the outline around subtitle text */
+  --subtitle: #F2CF3B;     /* hero subtitle text: yellow in every theme */
+  --letterbox: #120D14;    /* Missing hero band: dark in every theme */
 
   --seat-hover: color-mix(in srgb, var(--seat) 70%, var(--aisle));
   --bar-off: color-mix(in srgb, var(--dim) 55%, transparent);   /* empty caption bar outline */

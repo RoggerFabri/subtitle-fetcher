@@ -1,7 +1,7 @@
 import { state } from './state.js';
 import { emit } from './events.js';
 
-const SETTINGS_SECTIONS = ['providers', 'library', 'backup'];
+const SETTINGS_SECTIONS = ['providers', 'library', 'backup', 'appearance'];
 const HOME = { name: 'missing', params: {} };
 
 export function parseHash(hash) {

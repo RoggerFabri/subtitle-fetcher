@@ -1,4 +1,4 @@
-/* Settings screen: Providers / Library / Backup. Scoped under .screen-settings.
+/* Settings screen: Providers / Library / Backup / Appearance. Scoped under .screen-settings.
    Colors come only from tokens so the screen also works on light themes. */
 
 .screen-settings .set-layout {
@@ -168,6 +168,41 @@
   font-weight: 700;
 }
 
+/* Appearance: theme picker cards. Swatch colours arrive as inline custom
+   properties (theme data, not styling); everything else is tokens. */
+.screen-settings .theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-3);
+}
+.screen-settings .theme-card {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--aisle);
+  border-radius: var(--radius);
+  background: var(--seat);
+  cursor: pointer;
+}
+.screen-settings .theme-card:has(input:checked) { border-color: var(--caption); }
+.screen-settings .theme-card input[type="radio"] { accent-color: var(--caption); }
+.screen-settings .theme-card-head { display: flex; align-items: center; gap: var(--s-2); }
+.screen-settings .theme-card-label { font-weight: 600; }
+.screen-settings .theme-card-kind { margin-left: auto; color: var(--dim); font-size: var(--fs-14); }
+.screen-settings .theme-card-note { color: var(--dim); font-size: var(--fs-14); }
+.screen-settings .theme-swatch {
+  display: grid;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  border: 1px solid var(--aisle);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.screen-settings .theme-swatch-surface { height: 10px; border-radius: 4px; background: var(--surface); }
+.screen-settings .theme-swatch-line { width: 62%; height: 8px; border-radius: 4px; background: var(--text); }
+.screen-settings .theme-swatch-caps { display: flex; gap: var(--s-1); }
+.screen-settings .theme-swatch-caps span { flex: 1; height: 6px; border-radius: 3px; background: var(--cap); }
+
 /* Unsaved-changes bar: fixed at the bottom, above the tab bar on phone. */
 .screen-settings .set-dirty {
   position: fixed;
@@ -208,6 +243,7 @@
   }
   .screen-settings .set-provider-head { flex-wrap: wrap; }
   .screen-settings .set-provider-fields { grid-template-columns: 1fr; }
+  .screen-settings .theme-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .screen-settings .set-dirty {
     bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   }

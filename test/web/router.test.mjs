@@ -31,6 +31,7 @@ test('library and settings sections', () => {
   assert.deepEqual(parseHash('#/settings'), { name: 'settings', params: { section: 'providers' } });
   assert.deepEqual(parseHash('#/settings/backup'), { name: 'settings', params: { section: 'backup' } });
   assert.deepEqual(parseHash('#/settings/library'), { name: 'settings', params: { section: 'library' } });
+  assert.deepEqual(parseHash('#/settings/appearance'), { name: 'settings', params: { section: 'appearance' } });
   assert.deepEqual(parseHash('#/settings/bogus'), { name: 'settings', params: { section: 'providers' } });
 });
 

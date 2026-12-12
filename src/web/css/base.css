@@ -34,7 +34,7 @@ small, .text-small { font-size: var(--fs-14); }
 
 /* The film subtitle: yellow, heavy, outlined in black. Used once, for the hero. */
 .subtitle-text {
-  color: var(--caption);
+  color: var(--subtitle);
   font-size: var(--fs-hero);
   font-weight: 600;
   line-height: var(--lh-tight);

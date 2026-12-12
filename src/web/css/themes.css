@@ -1,0 +1,47 @@
+/* Per-theme token overrides, loaded right after tokens.css. Cinema is the
+   :root default there; 'system' resolves to cinema or daylight in js/theme.js
+   before first paint, so it needs no block. Only the seven colour tokens
+   change; --seat-hover, --bar-off and --scrim mix from them, and --edge,
+   --subtitle and --letterbox stay theme-independent on purpose. */
+
+:root[data-theme="ink"] {
+  --auditorium: #121A26;
+  --seat: #1B2636;
+  --aisle: #2E3D52;
+  --projector: #EEF1F5;
+  --dim: #9AA7B8;
+  --caption: #F2CF3B;
+  --cue-miss: #FF8C7A;
+}
+
+:root[data-theme="black"] {
+  --auditorium: #000000;
+  --seat: #141414;
+  --aisle: #333333;
+  --projector: #F5F5F5;
+  --dim: #A3A3A3;
+  --caption: #F2CF3B;
+  --cue-miss: #FF8C7A;
+}
+
+:root[data-theme="daylight"] {
+  color-scheme: light;
+  --auditorium: #F2F0F5;
+  --seat: #FFFFFF;
+  --aisle: #D3CCDA;
+  --projector: #231A28;
+  --dim: #5E5566;
+  --caption: #8A6100;
+  --cue-miss: #B3261E;
+}
+
+:root[data-theme="contrast"] {
+  color-scheme: light;
+  --auditorium: #FFFFFF;
+  --seat: #F0F0F0;
+  --aisle: #767676;
+  --projector: #000000;
+  --dim: #3A3A3A;
+  --caption: #6B4700;
+  --cue-miss: #A30000;
+}

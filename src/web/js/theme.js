@@ -1,0 +1,54 @@
+// Theme preference: which themes exist, how a stored preference resolves to a
+// concrete theme, and how it reaches the document. Only applyTheme and
+// watchSystemTheme touch the DOM; the rest is pure so tests import freely.
+export const THEME_KEY = 'sf.theme';
+
+export const THEMES = [
+  { id: 'system', label: 'Match my device', kind: null },
+  { id: 'cinema', label: 'Cinema', kind: 'dark', meta: '#231A28',
+    swatch: { bg: '#231A28', surface: '#30253A', text: '#F1ECE4', caption: '#F2CF3B' } },
+  { id: 'ink', label: 'Ink', kind: 'dark', meta: '#121A26',
+    swatch: { bg: '#121A26', surface: '#1B2636', text: '#EEF1F5', caption: '#F2CF3B' } },
+  { id: 'black', label: 'Black', kind: 'dark', note: 'Saves battery on OLED phones.', meta: '#000000',
+    swatch: { bg: '#000000', surface: '#141414', text: '#F5F5F5', caption: '#F2CF3B' } },
+  { id: 'daylight', label: 'Daylight', kind: 'light', meta: '#F2F0F5',
+    swatch: { bg: '#F2F0F5', surface: '#FFFFFF', text: '#231A28', caption: '#8A6100' } },
+  { id: 'contrast', label: 'High contrast', kind: 'light', meta: '#FFFFFF',
+    swatch: { bg: '#FFFFFF', surface: '#F0F0F0', text: '#000000', caption: '#6B4700' } },
+];
+
+const isKnown = (id) => THEMES.some(t => t.id === id);
+
+// 'system' follows the device; anything unknown (including missing) acts as 'system'.
+export function resolveTheme(pref, prefersDark) {
+  const id = isKnown(pref) ? pref : 'system';
+  return id === 'system' ? (prefersDark ? 'cinema' : 'daylight') : id;
+}
+
+export function readPref(storage) {
+  try {
+    const v = storage?.getItem(THEME_KEY);
+    return isKnown(v) ? v : 'system';
+  } catch {
+    return 'system';
+  }
+}
+
+export function writePref(storage, id) {
+  try {
+    storage?.setItem(THEME_KEY, id);
+  } catch { /* storage blocked: the theme still applies for this page */ }
+}
+
+export function applyTheme(pref) {
+  const theme = resolveTheme(pref, matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = theme;
+  document.querySelector('meta[name="theme-color"]').setAttribute('content', THEMES.find(t => t.id === theme).meta);
+}
+
+// While the preference is 'system', an OS theme switch re-resolves live.
+export function watchSystemTheme() {
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (readPref(localStorage) === 'system') applyTheme('system');
+  });
+}

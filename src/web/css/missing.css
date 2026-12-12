@@ -10,7 +10,7 @@
   margin-bottom: var(--s-6);
   border-radius: var(--radius);
   overflow: hidden;
-  background: color-mix(in srgb, var(--edge) 38%, var(--auditorium));
+  background: var(--letterbox);
 }
 
 /* Letterbox bars, like a cinema screen. */

@@ -6,6 +6,7 @@ import { startStatus } from './status.js';
 import { loadAll, summarize } from './data.js';
 import { startAutoScanMonitor } from './scan.js';
 import { esc, fmt } from './utils.js';
+import { applyTheme, readPref, watchSystemTheme } from './theme.js';
 import './fetching.js'; // registers the shared fetch-* actions
 import * as missing from './screens/missing.js';
 import * as library from './screens/library.js';
@@ -160,3 +161,5 @@ on('data', onData);
 startRouter();
 loadAll();
 startAutoScanMonitor();
+applyTheme(readPref(localStorage));
+watchSystemTheme();
