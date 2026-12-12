@@ -123,6 +123,16 @@ export function isDirty(a, b) {
   return !eq({ ...a, workers: String(a.workers ?? '') }, { ...b, workers: String(b.workers ?? '') });
 }
 
+// What the screen should show after data arrives. A dirty draft is never
+// touched; a clean one follows the saved settings; a missing one is built.
+// Section switches remount the screen, so this keeps edits across remounts.
+export function nextDraft({ draft, dirty, settings }) {
+  if (!draft) return { draft: toDraft(settings), dirty: false };
+  if (dirty) return { draft, dirty: true };
+  const fresh = toDraft(settings);
+  return isDirty(draft, fresh) ? { draft: fresh, dirty: false } : { draft, dirty };
+}
+
 // Inline result line for POST /api/health/provider-test (always 200 JSON:
 // {ok:true,…} or {ok:false,error}).
 export function testResultText(name, res) {

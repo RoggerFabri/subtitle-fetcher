@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PROVIDERS, AUTO_SCAN_OPTIONS, autoScanOptions,
-  toDraft, toPayload, moveProvider, isDirty, testResultText,
+  toDraft, toPayload, moveProvider, isDirty, testResultText, nextDraft,
 } from '../../src/web/js/screens/settingsModel.js';
 
 // A raw GET /api/settings body, as the server sends it.
@@ -100,6 +100,55 @@ test('autoScanOptions inserts an unknown current value after Off with its raw la
   assert.deepEqual(opts[0], { value: '0', label: 'Off' });
   assert.deepEqual(opts[1], { value: '45m', label: '45m' });
   assert.equal(opts[2].value, '15m');
+});
+
+test('toPayload omits workers when it is not a valid 1–50 number', () => {
+  for (const workers of ['', 'abc', 0, 51, null, undefined]) {
+    const draft = toDraft(sample);
+    draft.workers = workers;
+    const payload = toPayload(draft);
+    assert.equal('workers' in payload, false, `workers ${JSON.stringify(workers)} should be omitted`);
+    assert.equal(payload.provider_order.length, 3); // the rest still goes out
+  }
+  const draft = toDraft(sample);
+  draft.workers = '7';
+  assert.equal(toPayload(draft).workers, 7);
+});
+
+test('toDraft gives defaults for a provider missing from GET /api/settings', () => {
+  const draft = toDraft({ provider_order: ['opensubtitles', 'subdl', 'wyzie'], workers: 5 });
+  assert.deepEqual(draft.providers.opensubtitles,
+    { enabled: true, username: '', password: '', apiKey: '' });
+  assert.deepEqual(draft.providers.subdl, { enabled: true, apiKey: '' });
+  assert.deepEqual(draft.providers.wyzie, { enabled: true, apiKey: '' });
+  assert.equal(draft.autoScan, '0');
+  assert.equal(draft.tmdbKey, '');
+});
+
+test('nextDraft keeps a dirty draft, resets a clean one when settings change', () => {
+  const saved = toDraft(sample);
+
+  // No draft yet: build one, clean.
+  assert.deepEqual(nextDraft({ draft: null, dirty: false, settings: sample }),
+    { draft: saved, dirty: false });
+
+  // Dirty draft survives a settings change untouched.
+  const typed = toDraft(sample);
+  typed.providers.subdl.apiKey = 'new-key';
+  const kept = nextDraft({ draft: typed, dirty: true, settings: sample });
+  assert.equal(kept.draft, typed);
+  assert.equal(kept.dirty, true);
+
+  // Clean draft is replaced when the saved settings changed…
+  const newer = toDraft(sample);
+  newer.workers = 9;
+  const reset = nextDraft({ draft: saved, dirty: false, settings: newer });
+  assert.equal(reset.draft.workers, 9);
+  assert.equal(reset.dirty, false);
+
+  // …and kept by identity when nothing changed.
+  const same = nextDraft({ draft: saved, dirty: false, settings: sample });
+  assert.equal(same.draft, saved);
 });
 
 test('testResultText formats the three provider-test outcomes', () => {

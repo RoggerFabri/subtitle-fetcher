@@ -19,6 +19,7 @@ import {
 } from '../api.js';
 import {
   PROVIDERS, autoScanOptions, toDraft, toPayload, moveProvider, isDirty, testResultText,
+  nextDraft,
 } from './settingsModel.js';
 
 // One entry per section: the nav, the phone switcher and the route all read
@@ -37,10 +38,13 @@ let section = 'providers';
 let draft = null;       // editable copy of state.settings; kept across sections
 let dirty = false;
 let built = false;
+let generation = 0;     // bumped on unmount; long-running loops stop when it changes
 
+// Recomputed, not latched: reverting the last edit clears the bar again.
 function markDirty() {
-  dirty = true;
-  root?.querySelector('.set-dirty')?.removeAttribute('hidden');
+  dirty = isDirty(draft, toDraft(state.settings));
+  root?.querySelector('.set-dirty')?.toggleAttribute('hidden', !dirty);
+  root?.querySelector('.set-test-note')?.toggleAttribute('hidden', !dirty);
 }
 
 // ---------- Rendering ----------
@@ -123,17 +127,23 @@ function providerHTML(name, i) {
 function providersHTML() {
   return `
     <p class="lead">Providers are tried in this order. The first one that finds a subtitle wins.</p>
-    <div class="set-providers">${draft.order.map(providerHTML).join('')}</div>`;
+    <div class="set-providers">${draft.order.map(providerHTML).join('')}</div>
+    <p class="field-help set-test-note"${dirty ? '' : ' hidden'}>Tests use your saved settings.</p>`;
 }
 
-function tmdbKeySet() {
-  return Boolean(String(draft?.tmdbKey || state.settings?.tmdb_api_key || '').trim());
+// Backfill runs against the saved key; a typed-but-unsaved one can't be used yet.
+function tmdbState() {
+  const saved = Boolean(String(state.settings?.tmdb_api_key || '').trim());
+  const typed = Boolean(String(draft?.tmdbKey || '').trim());
+  const hint = saved ? '' : (typed ? 'Save your TMDB key first.' : 'Add a TMDB API key above to use this.');
+  return { saved, hint };
 }
 
 function libraryHTML() {
+  const tm = tmdbState();
   return `
     <div class="set-row">
-      <p class="set-row-help">Fetches subtitles for everything the last scan turned up.</p>
+      <p class="set-row-help">Looks for new and removed files. Downloads nothing.</p>
       <button type="button" class="button" data-action="settings.scan"${isScanning() ? ' disabled' : ''}>Scan library now</button>
     </div>
     <label class="field set-field">
@@ -162,8 +172,8 @@ function libraryHTML() {
         <button type="button" class="button" data-action="settings.imdb">Find missing IMDb ids</button>
       </div>
       <div class="set-row">
-        <p class="set-row-help" data-backfill-hint${tmdbKeySet() ? ' hidden' : ''}>Add a TMDB API key above to use this.</p>
-        <button type="button" class="button" data-action="settings.backfill"${tmdbKeySet() ? '' : ' disabled'}>Download missing details from TMDB</button>
+        <p class="set-row-help" data-backfill-hint${tm.saved ? ' hidden' : ''}>${esc(tm.hint)}</p>
+        <button type="button" class="button" data-action="settings.backfill"${tm.saved ? '' : ' disabled'}>Download missing details from TMDB</button>
       </div>
     </section>`;
 }
@@ -175,7 +185,7 @@ function backupHTML() {
       <button type="button" class="button" data-action="settings.export">Export settings</button>
     </div>
     <div class="set-row">
-      <p class="set-row-help">Replaces the current settings and IMDb ids from an exported file.</p>
+      <p class="set-row-help">Applies the settings and fills in missing IMDb ids from an exported file.</p>
       <span>
         <input type="file" accept=".json,application/json" data-file hidden>
         <button type="button" class="button" data-action="settings.import">Import settings</button>
@@ -189,24 +199,42 @@ function refreshDerived() {
   if (!root) return;
   const scanBtn = root.querySelector('[data-action="settings.scan"]');
   if (scanBtn) scanBtn.disabled = isScanning();
-  const has = tmdbKeySet();
+  const tm = tmdbState();
   const bf = root.querySelector('[data-action="settings.backfill"]');
-  if (bf) bf.disabled = !has;
+  if (bf) bf.disabled = !tm.saved;
   const hint = root.querySelector('[data-backfill-hint]');
-  if (hint) hint.hidden = has;
+  if (hint) {
+    hint.hidden = tm.saved;
+    hint.textContent = tm.hint;
+  }
 }
 
 // ---------- Long-running actions ----------
 
 async function runImdb(btn) {
+  const gen = generation;
   setBusy(btn, true);
   try {
     await apiAutoIMDB();
+    let failures = 0;
     for (;;) {
-      const s = await apiAutoIMDBStatus();
+      if (gen !== generation) return; // the screen went away
+      let s;
+      try {
+        s = await apiAutoIMDBStatus();
+        failures = 0;
+      } catch {
+        // Ride out a blip; give up after ~15 s without an answer, like scan.js.
+        if (++failures >= 15) {
+          toast('Lost contact with the server while finding IMDb ids.', { type: 'error' });
+          return;
+        }
+        await sleep(1000);
+        continue;
+      }
       if (!s.running) {
         toast(`Found ${fmt(s.matched)} IMDb ids, skipped ${fmt(s.skipped)}.`);
-        break;
+        return;
       }
       setStatus('tool', {
         text: `Finding IMDb ids ${fmt(s.current)} of ${fmt(s.total)}`,
@@ -252,8 +280,11 @@ async function exportSettings() {
 
 async function importFile(file) {
   const out = root?.querySelector('[data-import-result]');
+  const input = root?.querySelector('[data-file]');
   try {
-    const r = await apiImport(await file.text());
+    const text = await file.text();
+    if (input) input.value = ''; // picking the same file again must fire change
+    const r = await apiImport(text);
     const msg = `Imported ${fmt(r.settings_applied)} settings and ${fmt(r.imdb_applied)} of ${fmt(r.imdb_total)} IMDb ids.`;
     // Import replaces everything server-side, so any draft is stale.
     draft = null;
@@ -267,14 +298,16 @@ async function importFile(file) {
 }
 
 async function save(btn) {
+  const gen = generation;
   setBusy(btn, true);
   try {
     await apiSaveSettings(toPayload(draft));
     await loadAll();
+    if (gen !== generation || !root) return; // the screen went away mid-save
     draft = toDraft(state.settings);
     dirty = false;
     renderAll();
-    toast('Settings saved');
+    if (!state.loadError) toast('Settings saved');
   } catch (err) {
     toast(`Couldn't save settings. ${err?.message || ''}`.trim(), { type: 'error' });
   } finally {
@@ -322,9 +355,23 @@ registerActions({
   },
   'settings.move': (el) => {
     if (!draft) return;
-    draft.order = moveProvider(draft.order, el.dataset.provider, Number(el.dataset.dir));
+    const { provider, dir } = el.dataset;
+    draft.order = moveProvider(draft.order, provider, Number(dir));
     markDirty();
+    // The re-render replaces the section: keep visible test results and focus.
+    const results = [...root.querySelectorAll('[data-result]')]
+      .map(n => [n.dataset.result, n.textContent]).filter(([, t]) => t);
     rerenderSection();
+    for (const [name, text] of results) {
+      const n = root.querySelector(`[data-result="${name}"]`);
+      if (n) n.textContent = text;
+    }
+    const other = dir === '-1' ? '1' : '-1';
+    let btn = root.querySelector(`[data-action="settings.move"][data-provider="${provider}"][data-dir="${dir}"]`);
+    if (!btn || btn.disabled) {
+      btn = root.querySelector(`[data-action="settings.move"][data-provider="${provider}"][data-dir="${other}"]`);
+    }
+    btn?.focus();
   },
   'settings.test': async (el) => {
     const name = el.dataset.provider;
@@ -382,23 +429,13 @@ export function update() {
     if (!built) root.innerHTML = '<p>Loading…</p>';
     return;
   }
-  if (!built || !draft) {
-    draft = toDraft(state.settings);
-    dirty = false;
-    renderAll();
-    return;
-  }
-  if (dirty) {
-    refreshDerived(); // never clobber the draft while it is being edited
-    return;
-  }
-  const fresh = toDraft(state.settings);
-  if (isDirty(draft, fresh)) {
-    draft = fresh;
-    renderAll();
-  } else {
-    refreshDerived();
-  }
+  // nextDraft never touches a dirty draft, so a section-switch remount keeps edits.
+  const next = nextDraft({ draft, dirty, settings: state.settings });
+  const rebuild = !built || next.draft !== draft || next.dirty !== dirty;
+  draft = next.draft;
+  dirty = next.dirty;
+  if (rebuild) renderAll();
+  else refreshDerived();
 }
 
 export function unmount() {
@@ -407,5 +444,6 @@ export function unmount() {
   document.removeEventListener('click', onDocClick, true);
   root = null;
   built = false;
+  generation += 1; // stops any IMDb poll left running
   // draft stays: switching sections remounts the screen and must keep edits.
 }

@@ -39,11 +39,13 @@
 }
 .screen-settings .set-main > .lead { margin-bottom: calc(-1 * var(--s-2)); }
 
-/* Providers: hairline-separated rows, not boxed cards. */
-.screen-settings .set-providers { display: grid; }
+/* Providers: hairline-separated rows, not boxed cards. min-width: 0 keeps the
+   fields grid from setting the min-content width of the whole column. */
+.screen-settings .set-providers { display: grid; min-width: 0; }
 .screen-settings .set-provider {
   display: grid;
   gap: var(--s-3);
+  min-width: 0;
   padding: var(--s-4) 0;
   border-top: 1px solid var(--aisle);
 }
@@ -119,6 +121,7 @@
   display: grid;
   gap: var(--s-3);
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  min-width: 0;
   max-width: 640px;
 }
 .screen-settings .set-provider-links {
@@ -188,6 +191,11 @@
 .screen-settings { padding-bottom: calc(var(--s-8) + 64px); }
 
 @media (max-width: 719px) {
+  /* Overrides the base phone padding of .screen: the dirty bar (~64px) sits
+     above the tab bar, so the last rows need room for both plus breathing. */
+  .screen-settings {
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 140px);
+  }
   .screen-settings .set-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-4);
@@ -198,6 +206,8 @@
     flex: 1;
     min-height: var(--tap);
   }
+  .screen-settings .set-provider-head { flex-wrap: wrap; }
+  .screen-settings .set-provider-fields { grid-template-columns: 1fr; }
   .screen-settings .set-dirty {
     bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   }
