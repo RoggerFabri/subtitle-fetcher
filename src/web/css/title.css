@@ -2,15 +2,22 @@
    it) and a full-screen sheet below. Scoped to .title-view; colours come only
    from tokens so light themes work unchanged. */
 
-/* Block, not grid: the sticky .tv-foot needs a containing block that spans
-   the whole scroll (a grid item's is its own area, which makes sticky inert),
-   in the sheet — where the view itself scrolls — and in the panel, where
-   #title-panel scrolls. Margins replace the old grid gap. */
+/* Flex column, not grid: the sticky .tv-foot needs a containing block that
+   spans the whole scroll (a grid item's is its own area, which makes sticky
+   inert), in the sheet — where the view itself scrolls — and in the panel,
+   where #title-panel scrolls. Margins replace the old grid gap. */
 .title-view {
-  display: block;
+  /* Column so .tv-foot's auto margin pins it to the bottom of the scroll
+     box even when the content is shorter than the viewport. */
+  display: flex;
+  flex-direction: column;
   padding: var(--s-4) var(--s-4) var(--s-7);
 }
 .title-view > * + * { margin-top: var(--s-5); }
+
+/* The panel scrolls in .title-panel; give the view the panel's height so
+   the foot bar rests at its bottom on short titles. */
+.title-panel .title-view { min-height: 100%; }
 
 /* In the sheet the dialog is a flex column; the view is its scroller. */
 dialog.sheet--full .title-view {
@@ -43,11 +50,16 @@ dialog.sheet--full .title-view {
    --auditorium strip the sheet bar always used. */
 .tv-foot {
   position: sticky; bottom: 0;
+  margin-top: auto;
   display: flex;
   background: var(--auditorium);
   border-top: 1px solid var(--aisle);
   padding: var(--s-2) 0;
 }
+
+/* With a foot bar the sheet drops its 64px bottom padding so the bar rests
+   flush, same as the panel; titles without a bar keep the padding. */
+dialog.sheet--full .title-view:has(.tv-foot) { padding-bottom: 0; }
 
 /* Mobile header: the name, then kind · coverage · strip as one dim line.
    .tv-head drops to block so the inline-level rows can share a line box
