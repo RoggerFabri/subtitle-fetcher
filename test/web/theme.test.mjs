@@ -72,24 +72,36 @@ test('themes.css has a block per concrete theme, cinema excepted', () => {
 test('theme-boot.js resolves exactly like resolveTheme', () => {
   const boot = fs.readFileSync(new URL('js/theme-boot.js', WEB), 'utf8');
   const run = (getItem, dark) => {
+    const meta = { content: '' };
     const sandbox = {
       localStorage: { getItem },
       matchMedia: () => ({ matches: dark }),
-      document: { documentElement: { dataset: {} } },
+      document: {
+        documentElement: { dataset: {} },
+        querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? meta : null),
+      },
     };
     vm.runInNewContext(boot, sandbox);
     return sandbox.document.documentElement.dataset.theme;
   };
   for (const t of THEMES) {
     for (const dark of [true, false]) {
+      const meta = { content: '' };
       const sandbox = {
         localStorage: { getItem: () => t.id },
         matchMedia: () => ({ matches: dark }),
-        document: { documentElement: { dataset: {} } },
+        document: {
+          documentElement: { dataset: {} },
+          querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? meta : null),
+        },
       };
       vm.runInNewContext(boot, sandbox);
-      assert.equal(sandbox.document.documentElement.dataset.theme, resolveTheme(t.id, dark),
+      const resolved = resolveTheme(t.id, dark);
+      assert.equal(sandbox.document.documentElement.dataset.theme, resolved,
         `boot vs resolveTheme for stored ${t.id}, dark=${dark}`);
+      // Boot also corrects theme-color, so the chrome is never the wrong hue.
+      assert.equal(meta.content, THEMES.find((x) => x.id === resolved).meta,
+        `theme-color for stored ${t.id}, dark=${dark}`);
     }
   }
   // No choice yet, and a storage that refuses: both behave as 'system'.
