@@ -19,3 +19,7 @@ Thumbs.db
 # Claude Code
 .claude/
 .playwright-mcp/
+
+# Agent worktrees and plan scratch
+.worktrees/
+.superpowers/
