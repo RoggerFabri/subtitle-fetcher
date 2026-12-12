@@ -160,19 +160,25 @@ function wire(el) {
 // chevrons. One frame is live at a time; the old listener goes before the
 // new one binds, and every remover lands in offs so closing the view drops it.
 function bindArtSwipe(el) {
-  if (artTouchOff) { artTouchOff(); artTouchOff = null; }
+  if (artTouchOff) {
+    const i = offs.indexOf(artTouchOff); // replace, don't accumulate
+    if (i !== -1) offs.splice(i, 1);
+    artTouchOff();
+    artTouchOff = null;
+  }
   const frame = el.querySelector('.tv-art-frame');
   if (!frame) return;
-  let sx = 0, sy = 0;
+  let sx = null, sy = null;   // set by touchstart; a touchend without one is ignored
   const start = (e) => {
     const t = e.touches[0];
     if (t) { sx = t.clientX; sy = t.clientY; }
   };
   const end = (e) => {
     const t = e.changedTouches[0];
-    if (!t) return;
+    if (!t || sx === null) return;
     const dx = t.clientX - sx;
     const dy = t.clientY - sy;
+    sx = null; sy = null;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) artStep(dx < 0 ? 1 : -1);
   };
   frame.addEventListener('touchstart', start, { passive: true });
