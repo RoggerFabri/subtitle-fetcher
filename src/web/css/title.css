@@ -34,6 +34,34 @@ dialog.sheet--full .title-view {
 }
 .tv-head-actions { display: flex; }
 
+/* Mobile header: the name, then kind · coverage · strip as one dim line.
+   .tv-head drops to block so the inline-level rows can share a line box
+   (grid and flex would blockify them back apart). */
+@media (max-width: 719px) {
+  .tv-head { display: block; }
+  .tv-head-top { margin-bottom: var(--s-2); }
+  .tv-name { font-size: var(--fs-20); }
+  .tv-meta { display: inline-flex; }
+  .tv-coverage { display: inline; color: var(--dim); font-size: var(--fs-14); }
+  .tv-coverage::before { content: '· '; }
+  .tv-strip { display: inline-flex; align-items: center; margin-left: var(--s-2); }
+  .tv-section { gap: var(--s-2); }
+}
+
+/* Sheet mode: the Fetch bar is the view's last child, pinned to the bottom.
+   The scroller must be block — a grid or flex item's containing block is its
+   own area, which makes sticky inert — so margins replace the grid gap. */
+@media (max-width: 719px) {
+  dialog.sheet--full .title-view { display: block; }
+  dialog.sheet--full .title-view > * + * { margin-top: var(--s-5); }
+  dialog.sheet--full .tv-head-actions {
+    position: sticky; bottom: 0;
+    background: var(--auditorium);
+    border-top: 1px solid var(--aisle);
+    padding: var(--s-2) 0;
+  }
+}
+
 /* ---------- Sections ---------- */
 
 .tv-section { display: grid; gap: var(--s-3); align-content: start; }
@@ -91,11 +119,10 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   gap: var(--s-2);
 }
 @media (max-width: 719px) {
-  .tv-file { grid-template-columns: auto minmax(0, 1fr); }
-  .tv-file--solo { grid-template-columns: minmax(0, 1fr); }
-  .tv-file-main { grid-column: 2; }
-  .tv-file--solo .tv-file-main { grid-column: 1; }
-  .tv-file .tv-file-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  /* One line per file: the base grid already gives code | name | actions;
+     the name and .srt row join one ellipsized line, actions stay right. */
+  .tv-file-main { display: flex; align-items: baseline; gap: 0; }
+  .tv-file-sub::before { content: '· '; }
   .title-view .button--small { min-height: var(--tap); }
   .tv-season-head { min-height: var(--tap); }
   .tv-raw summary { min-height: var(--tap); }

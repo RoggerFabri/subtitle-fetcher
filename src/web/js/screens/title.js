@@ -75,8 +75,6 @@ function headHTML(m, isSeries, files, fresh) {
   const strip = files
     ? fileStrip(files, { fresh })
     : captionStrip({ total: m.total_count || 0, withSubs: m.subtitles_count || 0 });
-  const fetch = m.status === 'complete' ? ''
-    : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
   return `<header class="tv-head">
     <div class="tv-head-top">
       <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close">${icon(mode === 'panel' ? 'close' : 'back')}</button>
@@ -85,8 +83,16 @@ function headHTML(m, isSeries, files, fresh) {
     <p class="tv-meta">${meta.join('')}</p>
     <p class="tv-coverage">${esc(coverageSentence(m))}</p>
     <div class="tv-strip">${strip}</div>
-    ${fetch ? `<div class="tv-head-actions">${fetch}</div>` : ''}
+    ${mode === 'panel' ? fetchBar(m) : ''}
   </header>`;
+}
+
+// The Fetch bar. In the sheet it is the view's last child so the mobile CSS
+// can pin it to the bottom (sticky needs a containing block that spans the
+// scroll); the panel keeps it in the header, where the DOM must not change.
+function fetchBar(m) {
+  return m.status === 'complete' ? ''
+    : `<div class="tv-head-actions"><button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button></div>`;
 }
 
 function matchingHTML(m) {
@@ -130,7 +136,7 @@ function viewHTML(m, files, fresh) {
     ${headHTML(m, isSeries, files, fresh)}
     ${episodesHTML(m, isSeries, groups, openSeasons)}
     ${matchingHTML(m)}
-    ${detailsSectionHTML(m)}
+    ${detailsSectionHTML(m)}${mode === 'sheet' ? fetchBar(m) : ''}
   </div>`;
 }
 
