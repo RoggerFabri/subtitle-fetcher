@@ -19,7 +19,9 @@
    the foot bar rests at its bottom on short titles. */
 .title-panel .title-view { min-height: 100%; }
 
-/* In the sheet the dialog is a flex column; the view is its scroller. */
+/* In the sheet at 720-1023px the dialog is a flex column and the view is
+   its scroller; below 720px the dialog scrolls instead (end of this file),
+   because iOS Safari will not touch-scroll this nested scroller. */
 dialog.sheet--full .title-view {
   flex: 1;
   min-height: 0;
@@ -245,4 +247,23 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   overflow-wrap: anywhere;
   max-height: 320px;
   overflow-y: auto;
+}
+
+/* Below 720px the dialog itself is the one scroller: iOS Safari will not
+   touch-scroll the nested flex scroller inside the 100dvh dialog (dead
+   sheet, reported from an iPhone 2026-12-12). The view grows to fill the
+   dialog so the foot bar's auto margin still rests it at the bottom; the
+   sticky bar pins to the dialog's scrollport the same. Lives here, not in
+   base.css, because title.css loads after it and would otherwise win. */
+@media (max-width: 719px) {
+  dialog.sheet--full {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  dialog.sheet--full .title-view {
+    flex: 1 0 auto;
+    min-height: auto;
+    overflow: visible;
+  }
 }
