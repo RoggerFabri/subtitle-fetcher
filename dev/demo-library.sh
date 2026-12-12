@@ -3,8 +3,9 @@
 #   sh dev/demo-library.sh DIR          # 18 movies, 6 series
 #   sh dev/demo-library.sh DIR --large  # ~900 movies, ~220 series, for performance checks
 # Video files are empty; subtitles are tiny .srt files next to some of them.
-# About a third of the folders get a poster.jpg, so the posters view shows
-# real art next to fallback tiles.
+# About a third of the folders get a poster.jpg (and the same folders a
+# fanart.jpg), so the posters and banners views show real art next to
+# fallback tiles.
 set -eu
 
 DIR=${1:?usage: demo-library.sh DIR [--large]}
@@ -58,6 +59,7 @@ EOF
   fi
   if [ "$5" = 1 ]; then
     decode > "$d/poster.jpg"
+    decode > "$d/fanart.jpg"
   fi
   return 0
 }
@@ -79,6 +81,7 @@ series() {
   done
   if [ "$5" = 1 ]; then
     decode > "$DIR/Series/$1/poster.jpg"
+    decode > "$DIR/Series/$1/fanart.jpg"
   fi
   return 0
 }

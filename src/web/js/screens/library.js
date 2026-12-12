@@ -16,8 +16,9 @@ import {
   defaultFilters, applyFilters, activeFilterCount, loadFilters, saveFilters,
 } from './libraryFilters.js';
 import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
-import { observeLazy } from './views/kit.js';
+import { createLazyGrid } from './views/lazyGrid.js';
 import { postersHTML, hydratePosters } from './views/posters.js';
+import { bannersHTML, hydrateBanners } from './views/banners.js';
 
 // Chip labels for the active filters; sort and search text get no chip.
 const CHIP_LABELS = {
@@ -36,13 +37,7 @@ let offs = [];
 let built = false;                // the persistent shell (incl. search input) exists
 let searchInput = null;
 let clearButton = null;
-let lazyOff = null;               // the posters grid's lazy-reveal disconnect
-let renderSeq = 0;                // bump per refresh; late art from a stale render is dropped
-
-function stopLazy() {
-  lazyOff?.();
-  lazyOff = null;
-}
+const grid = createLazyGrid();    // lazy-reveal bookkeeping for the card views
 
 const isNew = (m) => Boolean(m.is_new) || (m.new_episodes || 0) > 0;
 
@@ -204,7 +199,7 @@ function buildShell() {
     searchInput.focus();
   });
   // View dispatch: a switch re-renders, and refresh() picks the renderer for
-  // the current view (posters today; banners/overview arrive in Tasks 5-6).
+  // the current view (posters and banners today; overview arrives in Task 6).
   bindViewSwitcher(root, () => refresh());
   built = true;
 }
@@ -221,17 +216,17 @@ function refresh() {
   root.querySelector('.lib-banner').innerHTML = bannerHTML();
   root.querySelector('.lib-chips-slot').innerHTML = chipsHTML();
   const listEl = root.querySelector('.lib-list');
-  stopLazy();
   const visible = applyFilters(state.media, filters);
-  const seq = ++renderSeq;
-  if (currentView() === 'posters' && visible.length > 0) {
-    listEl.innerHTML = postersHTML(visible);
+  const seq = grid.begin();
+  const view = currentView();
+  if ((view === 'posters' || view === 'banners') && visible.length > 0) {
+    const isBanner = view === 'banners';
+    listEl.innerHTML = isBanner ? bannersHTML(visible) : postersHTML(visible);
     // Art resolves after the markup: observe once it lands so anything
     // already in sight reveals. A newer refresh (or unmount) wins; its own
     // render owns the observer from then on.
-    hydratePosters(listEl, visible).then(() => {
-      if (seq !== renderSeq || !built) return;
-      lazyOff = observeLazy(listEl);
+    (isBanner ? hydrateBanners : hydratePosters)(listEl, visible).then(() => {
+      grid.settle(seq, listEl, built);
     });
   } else {
     listEl.innerHTML = listHTML(visible);
@@ -274,7 +269,7 @@ export function update() {
 
 function render() {
   if (!state.loaded) {
-    stopLazy();
+    grid.stop();
     root.innerHTML = '<p class="text-dim">Loading…</p>';
     built = false;
     return;
@@ -286,8 +281,7 @@ function render() {
 export function unmount() {
   for (const off of offs) off();
   offs = [];
-  stopLazy();
-  renderSeq++;
+  grid.stop();
   closeDialog(dialog);
   root = null;
   dialog = null;
