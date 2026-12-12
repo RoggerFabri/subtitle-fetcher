@@ -58,3 +58,19 @@ test('input order is not mutated', () => {
   groupBySeason(files);
   assert.deepEqual(files.map(x => x.id), before);
 });
+import { freshFileIds, subtitleSnapshot, filesToShow } from '../../src/web/js/screens/titleData.js';
+
+test('freshFileIds: only files that gained a subtitle; none without a snapshot', () => {
+  const before = [f(1, 1, 1, false), f(2, 1, 2, true), f(3, 1, 3, false)];
+  const after = [f(1, 1, 1, true), f(2, 1, 2, true), f(3, 1, 3, false)];
+  assert.deepEqual([...freshFileIds(subtitleSnapshot(before), after)], [1]);
+  assert.equal(freshFileIds(null, after).size, 0);
+});
+
+test('filesToShow keeps the last drawn list until the cache is back', () => {
+  const last = [f(1, 1, 1)];
+  const cached = [f(1, 1, 1, true)];
+  assert.equal(filesToShow(undefined, last), last);
+  assert.equal(filesToShow(cached, last), cached);
+  assert.equal(filesToShow(undefined, null), null);
+});

@@ -13,14 +13,14 @@ function facts(data) {
   add('Premiered', data.premiered);
   add('Ended', data.end_date);
   if (Number.isFinite(data.runtime) && data.runtime > 0) add('Runtime', `${data.runtime} min`);
-  if (Number.isFinite(data.rating) && data.rating > 0) add('Rating', data.rating);
+  if (Number.isFinite(data.rating) && data.rating > 0) add('Rating', data.rating.toFixed(1));
   if (data.directors?.length) add('Director', data.directors.join(', '));
   if (data.studios?.length) add('Studio', data.studios.join(', '));
   if (data.collection?.name) add('Collection', data.collection.name);
   return rows;
 }
 
-function artHTML(id, art, index) {
+export function artHTML(id, art, index) {
   if (!art.length) return '';
   const i = Math.min(Math.max(index, 0), art.length - 1);
   const item = art[i];
@@ -34,7 +34,7 @@ function artHTML(id, art, index) {
        </div>`
     : '';
   return `<figure class="tv-art">
-    <img class="tv-art-img" src="${src}" alt="${esc(item.label)}" loading="lazy">
+    <div class="tv-art-frame"><img class="tv-art-img" src="${src}" alt="${esc(item.label)}" loading="lazy"></div>
     ${nav}
   </figure>`;
 }
@@ -48,15 +48,15 @@ function castHTML(actors) {
   return `<div class="tv-cast"><h4>Cast</h4><ul class="tv-cast-list">${items}</ul></div>`;
 }
 
-function rawHTML(raw) {
+function rawHTML(raw, open) {
   if (!raw) return '';
-  return `<details class="tv-raw">
-    <summary>Show NFO file</summary>
+  return `<details class="tv-raw"${open ? ' open' : ''}>
+    <summary><span class="tv-chev" aria-hidden="true">${icon('chevron')}</span>Show NFO file</summary>
     <pre class="tv-raw-pre">${esc(raw)}</pre>
   </details>`;
 }
 
-export function detailsHTML(id, nfo, artIndex) {
+export function detailsHTML(id, nfo, artIndex, rawOpen = false) {
   const data = nfo?.data;
   if (!data) return rawHTML(nfo?.raw || ''); // unparseable NFO: still offer the raw file
   const rows = facts(data);
@@ -67,5 +67,5 @@ export function detailsHTML(id, nfo, artIndex) {
     ${genres}
     ${rows.length ? `<dl class="tv-facts">${rows.map(([k, v]) => `<div class="tv-fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
     ${castHTML(data.actors)}
-    ${rawHTML(nfo.raw || '')}`;
+    ${rawHTML(nfo.raw || '', rawOpen)}`;
 }

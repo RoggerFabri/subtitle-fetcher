@@ -2,20 +2,20 @@
    preview (.preview). Scoped to those roots; colours only from tokens, with
    colour-mix for hover tints so light themes work unchanged. */
 
-.picker-search { position: relative; display: flex; align-items: center; }
-.picker-search .icon {
+.picker .picker-search { position: relative; display: flex; align-items: center; }
+.picker .picker-search .icon {
   position: absolute; left: var(--s-3);
   color: var(--dim);
   pointer-events: none;
 }
-.picker-search .input { padding-left: var(--s-7); }
+.picker .picker-search .input { padding-left: var(--s-7); }
 
-.picker-results { margin-top: var(--s-3); }
-.picker-state { padding: var(--s-4) 0; }
+.picker .picker-results { margin-top: var(--s-3); }
+.picker .picker-state { padding: var(--s-4) 0; }
 
 /* ---------- Result rows ---------- */
 
-.picker-row {
+.picker .picker-row {
   display: grid; gap: 2px;
   width: 100%;
   padding: var(--s-3);
@@ -25,26 +25,27 @@
   text-align: left;
   cursor: pointer;
 }
-.picker-row + .picker-row { border-top: 1px solid var(--aisle); }
-.picker-row:hover:not(:disabled),
-.imdb-pick:hover:not(:disabled) {
+.picker .picker-row + .picker-row { border-top: 1px solid var(--aisle); }
+.picker .picker-row:hover:not(:disabled),
+.picker .imdb-pick:hover:not(:disabled) {
   background: color-mix(in srgb, var(--projector) 7%, transparent);
 }
-.picker-row:disabled { opacity: 0.55; cursor: default; }
+.picker .picker-row:disabled:not(.is-busy) { opacity: 0.55; }
+.picker .picker-row:disabled { cursor: default; }
 /* The downloading row: spinner in front of the label, on one line. */
-.picker-row.is-busy { display: flex; align-items: center; gap: var(--s-2); }
-.picker-row-name { font-weight: 600; overflow-wrap: anywhere; }
-.picker-row-meta {
+.picker .picker-row.is-busy { display: flex; align-items: center; gap: var(--s-2); }
+.picker .picker-row-name { font-weight: 600; overflow-wrap: anywhere; }
+.picker .picker-row-meta {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
   color: var(--dim); font-size: var(--fs-14);
 }
 
 /* ---------- IMDb rows ---------- */
 
-.imdb-list { display: grid; }
-.imdb-row { display: flex; align-items: center; gap: var(--s-2); }
-.imdb-row + .imdb-row { border-top: 1px solid var(--aisle); }
-.imdb-pick {
+.picker .imdb-list { display: grid; }
+.picker .imdb-row { display: flex; align-items: center; gap: var(--s-2); }
+.picker .imdb-row + .imdb-row { border-top: 1px solid var(--aisle); }
+.picker .imdb-pick {
   flex: 1; min-width: 0;
   display: grid; gap: 2px;
   padding: var(--s-3);
@@ -53,15 +54,15 @@
   text-align: left;
   cursor: pointer;
 }
-.imdb-row-title { font-weight: 600; overflow-wrap: anywhere; }
-.imdb-row-meta {
+.picker .imdb-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.picker .imdb-row-meta {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
   color: var(--dim); font-size: var(--fs-14);
 }
 
 /* ---------- Preview ---------- */
 
-.preview-text {
+.preview .preview-text {
   /* No monospace face anywhere in this app. */
   font-family: var(--font);
   font-size: var(--fs-14);

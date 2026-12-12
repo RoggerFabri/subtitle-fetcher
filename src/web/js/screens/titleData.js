@@ -45,3 +45,25 @@ export function groupBySeason(files) {
     };
   });
 }
+
+// fileId → has_subtitle, the snapshot the next render compares against.
+export function subtitleSnapshot(files) {
+  return new Map((files || []).map(f => [f.id, !!f.has_subtitle]));
+}
+
+// Files that gained a subtitle since `prev` (a snapshot). No snapshot yet
+// (the first render of a title) means nothing is fresh.
+export function freshFileIds(prev, files) {
+  const fresh = new Set();
+  if (!prev) return fresh;
+  for (const f of files || []) {
+    if (f.has_subtitle && !prev.get(f.id)) fresh.add(f.id);
+  }
+  return fresh;
+}
+
+// The list to draw: the cached one when present, else the last one drawn for
+// this title (so a count change doesn't blank the list while it reloads).
+export function filesToShow(cached, lastRendered) {
+  return cached || lastRendered || null;
+}

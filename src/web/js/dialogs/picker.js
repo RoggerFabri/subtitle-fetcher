@@ -84,6 +84,7 @@ async function download(row) {
   downloading = true;
   const token = row.dataset.token;
   dialog.classList.add('is-locked'); // block Esc and backdrop until it settles
+  dialog.querySelector('[data-action="picker.close"]').disabled = true;
   for (const other of dialog.querySelectorAll('.picker-row')) {
     if (other !== row) other.disabled = true;
   }
@@ -100,6 +101,8 @@ async function download(row) {
   } catch (err) {
     toast(`Download failed. ${err?.message || ''}`.trim(), { type: 'error' });
     dialog.classList.remove('is-locked');
+    const x = dialog.querySelector('[data-action="picker.close"]');
+    if (x) x.disabled = false;
     renderResults(); // rebuild the rows, re-enabled
   } finally {
     downloading = false;
@@ -113,9 +116,13 @@ function onKeydown(event) {
   if (!rows.length) return;
   event.preventDefault();
   const at = rows.indexOf(document.activeElement);
+  if (event.key === 'ArrowUp' && at <= 0) {
+    dialog.querySelector('[data-picker-search]')?.focus();
+    return;
+  }
   const next = event.key === 'ArrowDown'
     ? (at < 0 ? 0 : Math.min(at + 1, rows.length - 1))
-    : (at < 0 ? rows.length - 1 : Math.max(at - 1, 0));
+    : Math.max(at - 1, 0);
   rows[next].focus();
 }
 
@@ -123,14 +130,13 @@ export function openPicker(id, mid) {
   fileId = id;
   mediaId = mid;
   results = [];
-  seq = 0;
   downloading = false;
   dialog.classList.remove('is-locked');
   dialog.innerHTML = shell();
   const input = dialog.querySelector('[data-picker-search]');
-  input.addEventListener('input', debounce(() => runSearch(input.value.trim()), 400));
-  if (!dialog.dataset.wired) {
-    dialog.dataset.wired = '1';
+  input.addEventListener('input', debounce(() => { if (input.isConnected) runSearch(input.value.trim()); }, 400));
+  if (!dialog.dataset.keysWired) { // dataset.wired belongs to components/dialog.js
+    dialog.dataset.keysWired = '1';
     dialog.addEventListener('keydown', onKeydown);
   }
   openDialog(dialog);
@@ -139,6 +145,6 @@ export function openPicker(id, mid) {
 }
 
 registerActions({
-  'picker.close': () => closeDialog(dialog),
+  'picker.close': () => { if (!downloading) closeDialog(dialog); },
   'picker.pick': (el) => download(el),
 });

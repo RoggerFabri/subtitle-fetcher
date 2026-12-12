@@ -39,6 +39,14 @@ dialog.sheet--full .title-view {
 .tv-section { display: grid; gap: var(--s-3); align-content: start; }
 .tv-section h3 { font-size: var(--fs-16); font-weight: 700; }
 .tv-section p { max-width: none; }
+.tv-section > .button { justify-self: start; align-self: start; }
+
+/* Disclosure chevron on <summary>: the native marker is hidden. */
+.tv-season-head, .tv-raw summary { list-style: none; }
+.tv-season-head::-webkit-details-marker, .tv-raw summary::-webkit-details-marker { display: none; }
+.tv-chev { display: inline-flex; flex: none; color: var(--dim); transition: transform 120ms; }
+details[open] > summary > .tv-chev { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .tv-chev { transition: none; } }
 
 /* Seasons: hairline-separated rows, not boxed cards. */
 .tv-season { border-bottom: 1px solid var(--aisle); }
@@ -61,15 +69,20 @@ dialog.sheet--full .title-view {
   gap: var(--s-1) var(--s-3);
   padding: var(--s-2) 0;
 }
+.tv-file--solo { grid-template-columns: minmax(0, 1fr) auto; }
+.tv-file-code { grid-column: 1; color: var(--dim); font-size: var(--fs-14); }
+.tv-file-main { grid-column: 2; display: grid; gap: 2px; min-width: 0; }
+.tv-file--solo .tv-file-main { grid-column: 1; }
+.tv-file-actions { grid-column: 3; }
+.tv-file--solo .tv-file-actions { grid-column: 2; }
 .tv-season-body .tv-file + .tv-file,
 .tv-files .tv-file + .tv-file { border-top: 1px solid var(--aisle); }
-.tv-file-code { color: var(--dim); font-size: var(--fs-14); }
 .tv-file-name {
   min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .tv-file-sub {
-  min-width: 0; max-width: 170px;
+  min-width: 0;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   color: var(--dim); font-size: var(--fs-14);
 }
@@ -79,17 +92,29 @@ dialog.sheet--full .title-view {
 }
 @media (max-width: 719px) {
   .tv-file { grid-template-columns: auto minmax(0, 1fr); }
-  .tv-file-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  .tv-file--solo { grid-template-columns: minmax(0, 1fr); }
+  .tv-file-main { grid-column: 2; }
+  .tv-file--solo .tv-file-main { grid-column: 1; }
+  .tv-file .tv-file-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+  .title-view .button--small { min-height: var(--tap); }
+  .tv-season-head { min-height: var(--tap); }
+  .tv-raw summary { min-height: var(--tap); }
 }
 
 /* ---------- Details ---------- */
 
 .tv-art { display: grid; gap: var(--s-2); justify-items: center; }
-.tv-art-img {
-  max-height: 300px; width: auto; max-width: 100%;
+/* Fixed box: stepping between portrait and landscape art never shifts layout. */
+.tv-art-frame {
+  width: 100%; height: 300px;
+  display: flex; align-items: center; justify-content: center;
   border-radius: var(--radius);
+  background: var(--auditorium);
+  overflow: hidden;
 }
-.tv-art-img.is-broken { display: none; }
+.tv-art-img { width: 100%; height: 100%; object-fit: contain; }
+.tv-art-img.is-broken { visibility: hidden; }
+@media (max-width: 719px) { .tv-art-frame { height: 240px; } }
 .tv-art-bar { display: flex; align-items: center; gap: var(--s-2); }
 .tv-art-prev svg { transform: scaleX(-1); }
 .tv-art-cap { color: var(--dim); font-size: var(--fs-14); }
@@ -110,7 +135,7 @@ dialog.sheet--full .title-view {
 .tv-cast-item { display: flex; gap: var(--s-2); }
 .tv-cast-role { color: var(--dim); }
 
-.tv-raw summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.tv-raw summary { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; cursor: pointer; }
 .tv-raw-pre {
   margin-top: var(--s-2);
   padding: var(--s-3);

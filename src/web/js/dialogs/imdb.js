@@ -95,10 +95,9 @@ async function pick(el) {
 export function openImdbPicker(id) {
   mediaId = id;
   results = [];
-  seq = 0;
   dialog.innerHTML = shell();
   const input = dialog.querySelector('[data-imdb-search]');
-  input.addEventListener('input', debounce(() => runSearch(input.value.trim()), 320));
+  input.addEventListener('input', debounce(() => { if (input.isConnected) runSearch(input.value.trim()); }, 320));
   openDialog(dialog);
   input.focus();
   input.select(); // the name is prefilled: typing replaces it

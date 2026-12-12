@@ -11,11 +11,12 @@ import { registerActions } from '../actions.js';
 import { openDialog, closeDialog, confirmDialog } from '../components/dialog.js';
 import { captionStrip, fileStrip } from '../components/captionStrip.js';
 import { coverageSentence } from '../components/titleRow.js';
-import { esc, toast, setBusy, episodeCode, middleTruncate } from '../utils.js';
+import { esc, toast, setBusy } from '../utils.js';
 import { icon } from '../icons.js';
 import { apiGetNfo, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
-import { groupBySeason } from './titleData.js';
-import { detailsHTML } from './titleDetails.js';
+import { groupBySeason, freshFileIds, subtitleSnapshot, filesToShow } from './titleData.js';
+import { detailsHTML, artHTML } from './titleDetails.js';
+import { episodesHTML } from './titleFiles.js';
 import { openPicker } from '../dialogs/picker.js';
 import { openImdbPicker } from '../dialogs/imdb.js';
 import { openPreview } from '../dialogs/preview.js';
@@ -25,8 +26,10 @@ const WIDE = window.matchMedia('(min-width: 1024px)');
 let openId = null;
 let mode = 'panel';          // 'panel' (wide) or 'sheet' (dialog), fixed at open
 let offs = [];               // event subscriptions for the open view
-let seenFiles = false;       // has the per-file strip rendered once for this title
-let prevSubs = new Map();    // fileId → has_subtitle at the previous render (for "fresh")
+let lastFiles = null;        // the list last drawn for this title; kept while a reload lands
+let prevSubs = null;         // subtitle snapshot at the previous render (for "fresh")
+let loadingFiles = false;    // a loadFiles started from onData is in flight
+let rawOpen = false;         // "Show NFO file" left open
 let openSeasons = new Set(); // season <details> keys left open
 let seasonsSeeded = false;
 let nfo = { status: 'idle', data: null, error: '' };  // idle | loading | ready | error
@@ -56,29 +59,24 @@ function onEsc(event) {
   closeTitle();
 }
 
-// Files that gained a subtitle since the previous render animate in the strip.
+// Files that gained a subtitle since the previous render animate in the strip,
+// but only when an action of ours (state.justFilled) caused it.
 function freshIds(files) {
-  const fresh = new Set();
-  if (seenFiles) {
-    for (const f of files) {
-      if (f.has_subtitle && !prevSubs.get(f.id)) fresh.add(f.id);
-    }
-  }
-  prevSubs = new Map(files.map(f => [f.id, f.has_subtitle]));
-  seenFiles = true;
-  if (state.justFilled.has(openId)) state.justFilled.delete(openId);
+  const fresh = state.justFilled.has(openId) ? freshFileIds(prevSubs, files) : new Set();
+  prevSubs = subtitleSnapshot(files);
+  if (fresh.size) state.justFilled.delete(openId);
   return fresh;
 }
 
-function headHTML(m, isSeries, files) {
+function headHTML(m, isSeries, files, fresh) {
   const meta = [`<span>${isSeries ? 'Series' : 'Movie'}</span>`];
   if (isSeries && m.year) meta.push(`<span>${esc(String(m.year))}</span>`);
   if (isSeries && m.air_status) meta.push(`<span>${esc(m.air_status)}</span>`);
   const strip = files
-    ? fileStrip(files, { fresh: freshIds(files) })
+    ? fileStrip(files, { fresh })
     : captionStrip({ total: m.total_count || 0, withSubs: m.subtitles_count || 0 });
   const fetch = m.status === 'complete' ? ''
-    : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">${isSeries ? 'Fetch missing' : 'Fetch'}</button>`;
+    : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch missing</button>`;
   return `<header class="tv-head">
     <div class="tv-head-top">
       <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close">${icon(mode === 'panel' ? 'close' : 'back')}</button>
@@ -89,59 +87,6 @@ function headHTML(m, isSeries, files) {
     <div class="tv-strip">${strip}</div>
     ${fetch ? `<div class="tv-head-actions">${fetch}</div>` : ''}
   </header>`;
-}
-
-function fileRow(m, f) {
-  const code = episodeCode(f.season, f.episode);
-  const name = `<span class="tv-file-name" title="${esc(f.name)}">${esc(middleTruncate(f.name, 44))}</span>`;
-  let actions;
-  if (f.has_subtitle) {
-    const sub = f.subtitle_name || '';
-    actions = `<span class="tv-file-sub" title="${esc(sub)}">${esc(sub)}</span>
-      <button type="button" class="button button--small button--quiet" data-action="title.preview" data-file="${f.id}" data-name="${esc(sub)}">Preview</button>
-      <button type="button" class="button button--small button--quiet" data-action="title.delete" data-file="${f.id}" data-name="${esc(sub)}">Delete</button>`;
-  } else {
-    actions = `<button type="button" class="button button--small" data-action="fetch-file" data-id="${m.id}" data-file="${f.id}">Fetch</button>
-      <button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;
-  }
-  return `<div class="tv-file${f.has_subtitle ? ' is-have' : ''}">
-    ${code ? `<span class="tv-file-code num">${code}</span>` : ''}
-    ${name}
-    <span class="tv-file-actions">${actions}</span>
-  </div>`;
-}
-
-function seasonBlock(m, g) {
-  const missing = g.files.some(f => !f.has_subtitle);
-  const action = (g.number !== null && missing)
-    ? `<button type="button" class="button button--small" data-action="fetch-season" data-id="${m.id}" data-season="${g.number}">Fetch season</button>`
-    : '';
-  const note = g.number === null ? '<span class="tv-season-note">Rescan to sort these into seasons.</span>' : '';
-  return `<details class="tv-season" data-season-key="${g.key}"${openSeasons.has(g.key) ? ' open' : ''}>
-    <summary class="tv-season-head">
-      <span class="tv-season-title">${esc(g.label)}</span>
-      <span class="tv-season-count num">${g.withSubs} of ${g.files.length}</span>
-      ${action}${note}
-    </summary>
-    <div class="tv-season-body">${g.files.map(f => fileRow(m, f)).join('')}</div>
-  </details>`;
-}
-
-function episodesHTML(m, isSeries, files) {
-  const heading = isSeries ? 'Episodes' : 'File';
-  if (!files) {
-    return `<section class="tv-section"><h3>${heading}</h3><p class="text-dim">Loading files…</p></section>`;
-  }
-  const groups = groupBySeason(files);
-  if (!isSeries) {
-    const rows = groups.flatMap(g => g.files).map(f => fileRow(m, f)).join('');
-    return `<section class="tv-section"><h3>${heading}</h3><div class="tv-files">${rows}</div></section>`;
-  }
-  if (!seasonsSeeded) {
-    seasonsSeeded = true;
-    for (const g of groups) if (g.files.some(f => !f.has_subtitle)) openSeasons.add(g.key);
-  }
-  return `<section class="tv-section"><h3>${heading}</h3>${groups.map(g => seasonBlock(m, g)).join('')}</section>`;
 }
 
 function matchingHTML(m) {
@@ -160,7 +105,7 @@ function detailsSectionHTML(m) {
       body = `<p class="text-dim">${esc(nfo.error)}</p>
         <button type="button" class="button button--small" data-action="title.nfo-retry" data-id="${m.id}">Try again</button>`;
     } else if (nfo.status === 'ready') {
-      body = detailsHTML(m.id, nfo.data, artIndex);
+      body = detailsHTML(m.id, nfo.data, artIndex, rawOpen);
     } else {
       body = '<p class="text-dim">Loading…</p>';
     }
@@ -174,12 +119,16 @@ function detailsSectionHTML(m) {
   return `<section class="tv-section"><h3>Details</h3>${body}</section>`;
 }
 
-function viewHTML(m) {
+function viewHTML(m, files, fresh) {
   const isSeries = m.type === 'series';
-  const files = state.filesById.get(openId);
+  const groups = files ? groupBySeason(files) : null;
+  if (groups && isSeries && !seasonsSeeded) {
+    seasonsSeeded = true;
+    for (const g of groups) if (g.files.some(f => !f.has_subtitle)) openSeasons.add(g.key);
+  }
   return `<div class="title-view">
-    ${headHTML(m, isSeries, files)}
-    ${episodesHTML(m, isSeries, files)}
+    ${headHTML(m, isSeries, files, fresh)}
+    ${episodesHTML(m, isSeries, groups, openSeasons)}
     ${matchingHTML(m)}
     ${detailsSectionHTML(m)}
   </div>`;
@@ -193,9 +142,26 @@ function wire(el) {
       if (d.open) openSeasons.add(k); else openSeasons.delete(k);
     });
   }
+  el.querySelector('details.tv-raw')?.addEventListener('toggle', (e) => { rawOpen = e.target.open; });
   for (const img of el.querySelectorAll('.tv-art-img')) {
     img.addEventListener('error', () => img.classList.add('is-broken'), { once: true });
   }
+}
+
+// A re-render replaces the buttons; remember which one had focus by its
+// action and ids, and focus its replacement.
+function focusSelector(el) {
+  const a = document.activeElement;
+  if (!a || !el.contains(a) || !a.dataset?.action) return '';
+  let sel = `[data-action="${CSS.escape(a.dataset.action)}"]`;
+  for (const k of ['id', 'file', 'season', 'step']) {
+    if (a.dataset[k] !== undefined) sel += `[data-${k}="${CSS.escape(a.dataset[k])}"]`;
+  }
+  return sel;
+}
+
+function restoreFocus(el, sel) {
+  if (sel) el.querySelector(sel)?.focus({ preventScroll: true });
 }
 
 function render() {
@@ -204,11 +170,18 @@ function render() {
   if (!el) return;
   const m = findMedia(openId);
   const top = scrollHost(el)?.scrollTop || 0;
-  el.innerHTML = m ? viewHTML(m) : '<div class="title-view"><p class="text-dim">Loading…</p></div>';
+  const focus = focusSelector(el);
+  const files = filesToShow(state.filesById.get(openId), lastFiles);
+  let fresh = new Set();
+  if (m && files) { fresh = freshIds(files); lastFiles = files; }
+  el.innerHTML = m ? viewHTML(m, files, fresh) : '<div class="title-view"><p class="text-dim">Loading…</p></div>';
   const sh = scrollHost(el);
   if (sh) sh.scrollTop = top;
   if (m) wire(el);
   applyBusy(el);
+  restoreFocus(el, focus);
+  // Deep links open before the library arrives; fetch details once it has.
+  if (m?.has_nfo && nfo.status === 'idle') loadNfo(openId);
 }
 
 async function loadNfo(id) {
@@ -227,12 +200,18 @@ async function loadNfo(id) {
 
 function onData() {
   if (openId === null) return;
-  if (state.loaded && !findMedia(openId)) {
+  if (state.loaded && !state.loadError && state.media.length && !findMedia(openId)) {
     toast('That title is no longer in your library.', { type: 'error' });
     closeTitle();
     return;
   }
   render();
+  // A count change drops the cached list; reload it while the old one stays up.
+  if (findMedia(openId) && !state.filesById.has(openId) && !loadingFiles) {
+    const id = openId;
+    loadingFiles = true;
+    loadFiles(id).catch(() => {}).finally(() => { loadingFiles = false; });
+  }
 }
 
 function onFiles(mediaId) {
@@ -247,7 +226,16 @@ function artStep(step) {
   const art = nfo.data?.art || [];
   if (art.length < 2) return;
   artIndex = (artIndex + step + art.length) % art.length;
-  render();
+  const el = hostEl();
+  const figure = el?.querySelector('.tv-art');
+  if (!figure) return render();
+  const focus = focusSelector(figure);
+  figure.outerHTML = artHTML(openId, art, artIndex);
+  const fresh = el.querySelector('.tv-art');
+  for (const img of fresh.querySelectorAll('.tv-art-img')) {
+    img.addEventListener('error', () => img.classList.add('is-broken'), { once: true });
+  }
+  restoreFocus(fresh, focus);
 }
 
 async function backfill(el) {
@@ -258,8 +246,7 @@ async function backfill(el) {
   try {
     await apiBackfillNfo(id);
     toast('Details downloaded');
-    await refreshReport();
-    if (openId === id) await loadNfo(id);
+    await refreshReport(); // has_nfo flips on; render() then loads the details
   } catch (err) {
     toast(`Couldn't download details. ${err?.message || ''}`.trim(), { type: 'error' });
   } finally {
@@ -281,14 +268,15 @@ async function deleteSubtitle(el) {
   setBusy(el, true);
   try {
     await apiDeleteSubtitle(fileId);
-    toast('Subtitle deleted');
-    await refreshReport();
-    if (openId !== null) await loadFiles(openId, { force: true }).catch(() => {});
   } catch (err) {
     toast(`Couldn't delete the subtitle. ${err?.message || ''}`.trim(), { type: 'error' });
-  } finally {
     setBusy(el, false);
+    return;
   }
+  toast('Subtitle deleted');
+  // The delete is done; a failed refresh reports itself and must not read as one.
+  await refreshReport();
+  if (openId !== null) await loadFiles(openId, { force: true }).catch(() => {});
 }
 
 export function openTitle(id) {
@@ -296,8 +284,10 @@ export function openTitle(id) {
   openId = id;
   mode = WIDE.matches ? 'panel' : 'sheet';
   if (!same) {
-    seenFiles = false;
-    prevSubs = new Map();
+    lastFiles = null;
+    prevSubs = null;
+    loadingFiles = false;
+    rawOpen = false;
     openSeasons = new Set();
     seasonsSeeded = false;
     artIndex = 0;
@@ -326,16 +316,16 @@ export function openTitle(id) {
   loadFiles(id).catch(err => {
     toast(`Couldn't load files. ${err?.message || ''}`.trim(), { type: 'error' });
   });
-  const m = findMedia(id);
-  if (m?.has_nfo && nfo.status === 'idle') loadNfo(id);
 }
 
 export function closeTitleView() {
   openId = null;
   for (const off of offs) off();
   offs = [];
-  seenFiles = false;
-  prevSubs = new Map();
+  lastFiles = null;
+  prevSubs = null;
+  loadingFiles = false;
+  rawOpen = false;
   openSeasons = new Set();
   seasonsSeeded = false;
   nfo = { status: 'idle', data: null, error: '' };
