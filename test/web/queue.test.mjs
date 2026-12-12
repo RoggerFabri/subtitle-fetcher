@@ -146,4 +146,6 @@ test('queueStatusText pins the status line wording', () => {
   assert.equal(queueStatusText(3, 10, 7), 'Fetching 3 of 10 titles · 7 subtitles so far');
   assert.equal(queueStatusText(10, 10, 0), 'Fetching 10 of 10 titles');
   assert.equal(queueStatusText(0, 4, 0), 'Fetching 0 of 4 titles');
+  assert.equal(queueStatusText(1000, 1234, 56), 'Fetching 1,000 of 1,234 titles · 56 subtitles so far');
+  assert.equal(queueStatusText(2, 4, 1), 'Fetching 2 of 4 titles · 1 subtitle so far');
 });
