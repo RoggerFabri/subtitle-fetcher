@@ -83,10 +83,15 @@ export function observeLazy(root) {
       delete img.dataset.src;
       const card = img.closest?.('.view-card');
       if (!card) continue;
-      if (img.complete) {
+      card.classList.add('is-loading');
+      const reveal = () => {
+        card.classList.remove('is-loading');
         card.classList.add('is-in');
+      };
+      if (img.complete) {
+        reveal();
       } else {
-        img.addEventListener('load', () => card.classList.add('is-in'), { once: true });
+        img.addEventListener('load', reveal, { once: true });
       }
     }
   });

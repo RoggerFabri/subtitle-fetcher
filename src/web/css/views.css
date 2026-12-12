@@ -21,10 +21,15 @@
 }
 
 /* Loading shimmer: a light band sweeps the art slot while the poster is
-   still on its way. It stops when the card reveals (.is-in, set by
-   kit.observeLazy once the image has loaded) or when a fallback tile
-   replaces the img — a tile is final, not loading. */
+   still on its way. Gated to cards whose art actually started loading
+   (.is-loading, set by kit.observeLazy when img.src is assigned) and
+   removed on reveal (.is-in), so cached art and fallback tiles never
+   shimmer. */
 .view-card-media::after {
+  content: none;
+}
+
+.view-card.is-loading:not(.is-in) .view-card-media::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -34,11 +39,6 @@
     transparent 70%);
   transform: translateX(-100%);
   animation: art-shimmer 1.4s ease-in-out infinite;
-}
-
-.view-card.is-in .view-card-media::after,
-.view-card-media:has(.view-card-tile)::after {
-  content: none;
 }
 
 @keyframes art-shimmer {

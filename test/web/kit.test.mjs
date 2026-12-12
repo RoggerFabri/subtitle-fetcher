@@ -119,7 +119,7 @@ function stubImg(dataset, opts = {}) {
 
 test('observeLazy reveals only after the image loads, and stops after disconnect', () => {
   const getInstance = stubIntersectionObserver();
-  const card = { classList: { add(c) { card.classes.add(c); } }, classes: new Set() };
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
   const img = stubImg({ src: '/api/media/7/art?name=poster.jpg' }, { card });
   const root = { querySelectorAll: () => [img] };
 
@@ -130,9 +130,11 @@ test('observeLazy reveals only after the image loads, and stops after disconnect
   assert.equal(img.src, '/api/media/7/art?name=poster.jpg', 'intersection swaps the src');
   assert.equal(img.dataset.src, undefined, 'data-src consumed');
   assert.ok(!card.classes.has('is-in'), 'no reveal before the image loads');
+  assert.ok(card.classes.has('is-loading'), 'card marked loading while the art is on its way');
 
   img.fire('load');
   assert.ok(card.classes.has('is-in'), 'card marked revealed once the load fires');
+  assert.ok(!card.classes.has('is-loading'), 'loading ends when the card reveals');
   img.fire('load');
   assert.ok(card.classes.has('is-in'), 'load listener is one-shot');
 
@@ -149,12 +151,13 @@ test('observeLazy reveals only after the image loads, and stops after disconnect
 
 test('observeLazy reveals immediately when the image is already complete', () => {
   const getInstance = stubIntersectionObserver();
-  const card = { classList: { add(c) { card.classes.add(c); } }, classes: new Set() };
+  const card = { classList: { add(c) { card.classes.add(c); }, remove(c) { card.classes.delete(c); } }, classes: new Set() };
   const img = stubImg({ src: '/api/media/8/art?name=fanart.jpg' }, { card, complete: true });
   const root = { querySelectorAll: () => [img] };
 
   observeLazy(root);
   getInstance().fire([{ target: img, isIntersecting: true }]);
   assert.ok(card.classes.has('is-in'), 'warm cache reveals without waiting for load');
+  assert.ok(!card.classes.has('is-loading'), 'warm cache never lingers in loading');
   assert.equal(img.dataset.src, undefined);
 });
