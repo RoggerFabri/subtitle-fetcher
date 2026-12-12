@@ -18,7 +18,7 @@ data/
 .idea/
 .claude/
 .playwright-mcp/
-CLAUDE.md
+AGENTS.md
 
 # Go test artifacts
 *.test

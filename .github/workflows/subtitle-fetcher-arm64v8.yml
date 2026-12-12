@@ -10,7 +10,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'TODO.md'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
       - 'LICENSE'
       - '.gitignore'
       - '.dockerignore'
@@ -22,7 +22,7 @@ on:
     paths-ignore:
       - 'README.md'
       - 'TODO.md'
-      - 'CLAUDE.md'
+      - 'AGENTS.md'
       - 'LICENSE'
       - '.gitignore'
       - '.dockerignore'
@@ -80,6 +80,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           push: true
+          pull: true
           context: .
           file: ./Dockerfile.prebuilt
           platforms: linux/arm64
