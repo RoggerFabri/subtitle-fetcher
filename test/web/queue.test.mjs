@@ -139,6 +139,7 @@ test('progress carries doneIds and activeIds', async () => {
   const last = payloads.at(-1);
   assert.equal(last.doneIds.length, 4);
   assert.deepEqual(last.activeIds, [], 'nothing in flight at the end');
+  assert.ok(payloads.some(p => p.activeIds.length > 0), 'at least one event saw work in flight');
 });
 
 test('queueStatusText pins the status line wording', () => {

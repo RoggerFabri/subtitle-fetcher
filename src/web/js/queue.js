@@ -1,3 +1,5 @@
+import { fmt } from './utils.js';
+
 // The fetch-all queue: runs title ids through `run` with bounded concurrency,
 // lets in-flight work finish after stop(), and auto-stops when too many titles
 // in a row come back with nothing downloaded (a provider is likely out of
@@ -54,6 +56,6 @@ export function createQueue({ ids, run, concurrency = 2, emptyStopAfter = 5, onP
 // The fetch-all status line. Pure so tests can pin the wording; consumers must
 // use the id sets from onProgress, never positions (completion is out of order).
 export function queueStatusText(done, total, downloaded) {
-  const titles = `Fetching ${done} of ${total} titles`;
-  return downloaded > 0 ? `${titles} · ${downloaded} subtitle${downloaded === 1 ? '' : 's'} so far` : titles;
+  const titles = `Fetching ${fmt(done)} of ${fmt(total)} titles`;
+  return downloaded > 0 ? `${titles} · ${fmt(downloaded)} subtitle${downloaded === 1 ? '' : 's'} so far` : titles;
 }
