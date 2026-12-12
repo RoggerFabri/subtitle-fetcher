@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -270,6 +271,131 @@ func TestHandleMediaArt_ListEmptyFolder_ReturnsEmptyArray(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), `"items":[]`) {
 		t.Errorf("want empty JSON array, got body %q", w.Body.String())
+	}
+}
+
+// ── season-subfolder art ─────────────────────────────────────────────────────
+
+// seriesArtFixture builds a series folder with top-level and season art:
+// poster.jpg at the root, one seasonNN-poster.jpg per "Season NN" folder
+// (including a no-space "Season3" and a bare poster.jpg under "Season 04"),
+// plus decoys that must stay out — a second-level image, a non-season
+// subfolder, and a non-image file. Also writes outside.jpg one level above
+// the folder, to prove escapes are not served.
+func seriesArtFixture(t *testing.T, s *server) int64 {
+	t.Helper()
+	dir := t.TempDir()
+	files := map[string]string{
+		"poster.jpg":                    "top",
+		"Season 01/season01-poster.jpg": "s1",
+		"Season 02/season02-poster.jpg": "s2",
+		"Season3/season03-poster.jpg":   "s3",
+		"Season 04/poster.jpg":          "s4",
+		"Season 01/discs/banner.jpg":    "deep",
+		"Extras/banner.jpg":             "extras",
+		"notes.txt":                     "x",
+	}
+	for rel, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "..", "outside.jpg"), []byte("outside"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	id, err := upsertMedia(s.db, dir, "Broken Watch (2021)", "series")
+	if err != nil {
+		t.Fatalf("upsertMedia: %v", err)
+	}
+	return id
+}
+
+func TestHandleMediaArt_ListIncludesSeasonPosters(t *testing.T) {
+	s := newTestServer(t)
+	mid := seriesArtFixture(t, s)
+
+	req := httptest.NewRequest("GET", "/api/media/"+itoa(mid)+"/art?list=1", nil)
+	req.SetPathValue("id", itoa(mid))
+	w := httptest.NewRecorder()
+	s.handleMediaArt(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", w.Code)
+	}
+	var resp struct {
+		Items []artItem `json:"items"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	// Top-level first, then seasons by number; decoys excluded.
+	want := []artItem{
+		{"poster.jpg", "Poster"},
+		{"Season 01/season01-poster.jpg", "Season 1 Poster"},
+		{"Season 02/season02-poster.jpg", "Season 2 Poster"},
+		{"Season3/season03-poster.jpg", "Season 3 Poster"},
+		{"Season 04/poster.jpg", "Season 4 Poster"},
+	}
+	if len(resp.Items) != len(want) {
+		t.Fatalf("want %d items, got %d: %+v", len(want), len(resp.Items), resp.Items)
+	}
+	for i, wi := range want {
+		if resp.Items[i] != wi {
+			t.Errorf("item %d: want %+v, got %+v", i, wi, resp.Items[i])
+		}
+	}
+}
+
+func TestHandleMediaArt_ServesSeasonImage(t *testing.T) {
+	s := newTestServer(t)
+	mid := seriesArtFixture(t, s)
+
+	for name, want := range map[string]string{
+		"Season 01/season01-poster.jpg": "s1",
+		"Season 04/poster.jpg":          "s4",
+		"poster.jpg":                    "top",
+	} {
+		req := httptest.NewRequest("GET", "/api/media/"+itoa(mid)+"/art?name="+url.QueryEscape(name), nil)
+		req.SetPathValue("id", itoa(mid))
+		w := httptest.NewRecorder()
+		s.handleMediaArt(w, req)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: want 200, got %d", name, w.Code)
+			continue
+		}
+		if w.Body.String() != want {
+			t.Errorf("%s: want body %q, got %q", name, want, w.Body.String())
+		}
+	}
+}
+
+func TestHandleMediaArt_EscapeReturns404(t *testing.T) {
+	s := newTestServer(t)
+	mid := seriesArtFixture(t, s)
+
+	for _, name := range []string{"../outside.jpg", "Season 01/../../outside.jpg"} {
+		req := httptest.NewRequest("GET", "/api/media/"+itoa(mid)+"/art?name="+url.QueryEscape(name), nil)
+		req.SetPathValue("id", itoa(mid))
+		w := httptest.NewRecorder()
+		s.handleMediaArt(w, req)
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s: want 404, got %d", name, w.Code)
+		}
+		if strings.Contains(w.Body.String(), "outside") {
+			t.Errorf("%s: escape must not serve file bytes, got %q", name, w.Body.String())
+		}
+	}
+	// Absolute paths are rejected as bad names before any filesystem touch.
+	req := httptest.NewRequest("GET", "/api/media/"+itoa(mid)+"/art?name="+url.QueryEscape("/etc/passwd.jpg"), nil)
+	req.SetPathValue("id", itoa(mid))
+	w := httptest.NewRecorder()
+	s.handleMediaArt(w, req)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("absolute name: want 400, got %d", w.Code)
 	}
 }
 

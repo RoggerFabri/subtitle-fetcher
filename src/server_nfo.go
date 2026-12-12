@@ -51,10 +51,12 @@ func (s *server) handleMediaNFO(w http.ResponseWriter, r *http.Request) {
 }
 
 // handleMediaArt either lists the art images found in a media folder
-// (?list=1, JSON, no NFO required) or serves one image file from it. Only bare
-// filenames (no path separators or "..") with an image extension are accepted,
-// and the resolved path must stay inside the media folder — so this can't be
-// used to read arbitrary files off disk.
+// (?list=1, JSON, no NFO required) or serves one image file from it. The name
+// is a relative path — a bare filename, or one season level down such as
+// "Season 01/season01-poster.jpg" — with an image extension. Absolute paths
+// are rejected, and the cleaned path must stay inside the media folder
+// (escapes get a 404, same as a missing file), so this can't be used to read
+// arbitrary files off disk.
 func (s *server) handleMediaArt(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
@@ -79,7 +81,7 @@ func (s *server) handleMediaArt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.URL.Query().Get("name")
-	if name == "" || name != filepath.Base(name) || !imageExts[strings.ToLower(filepath.Ext(name))] {
+	if name == "" || filepath.IsAbs(name) || !imageExts[strings.ToLower(filepath.Ext(name))] {
 		jsonError(w, "bad art name", http.StatusBadRequest)
 		return
 	}
@@ -87,11 +89,13 @@ func (s *server) handleMediaArt(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "not found", http.StatusNotFound)
 		return
 	}
-	full := filepath.Join(mediaPath, name)
-	// Defence in depth: confirm the cleaned path is still a direct child of the
-	// media folder before touching the filesystem.
-	if rel, err := filepath.Rel(mediaPath, full); err != nil || rel != name {
-		jsonError(w, "forbidden", http.StatusForbidden)
+	root := filepath.Clean(mediaPath)
+	full := filepath.Join(root, name)
+	// Defence in depth: confirm the cleaned path stays inside the media folder
+	// before touching the filesystem. A clean relative path that escapes always
+	// starts with a ".." element, so one prefix check covers every depth.
+	if rel, err := filepath.Rel(root, full); err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		jsonError(w, "art not found", http.StatusNotFound)
 		return
 	}
 	info, err := os.Stat(full)

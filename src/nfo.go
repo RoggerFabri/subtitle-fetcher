@@ -159,6 +159,18 @@ var imageExts = map[string]bool{
 
 var seasonPosterRe = regexp.MustCompile(`^season(\d+)-poster$`)
 
+// seasonSubdirRe matches art subfolder names that START with a season marker
+// — "Season 01", "Season01", "season 2" — case-insensitively, capturing the
+// season number. (scanner.go's seasonDirRe is unanchored: it pulls a season
+// number out of any folder name; this one only recognises season art dirs.)
+var seasonSubdirRe = regexp.MustCompile(`(?i)^season\s*(\d+)`)
+
+// seasonArtRankBase offsets season-subfolder art past every top-level rank
+// (0-10 from artLabelAndRank) so listings keep top-level items first, then
+// seasons in numeric order (rank 100+season number), filenames alphabetically
+// within a season (the existing name tie-break).
+const seasonArtRankBase = 100
+
 // artLabelAndRank maps a known Kodi/Jellyfin art filename to a friendly label
 // and a sort priority (lower = shown first). Unknown images keep their filename
 // and sort last.
@@ -191,8 +203,14 @@ func artLabelAndRank(name string) (string, int) {
 	return name, 10
 }
 
-// discoverArt lists the image files sitting directly in a media folder, ordered
-// poster-first for the carousel. Season/episode subfolders are ignored.
+// discoverArt lists the image files in a media folder, ordered poster-first
+// for the carousel: top-level images ranked by artLabelAndRank, then images
+// from one level of "Season NN" subfolders. Season items get relative-path
+// names with forward slashes ("Season 01/season01-poster.jpg"); a filename
+// that already carries a season number ("season01-poster.jpg") keeps its
+// "Season N Poster" label from artLabelAndRank, while a bare "poster.jpg" or
+// "folder.jpg" inside a season folder is relabelled from the folder's season
+// number so the web kit's season-poster pick still sees it.
 func discoverArt(dir string) []artItem {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -209,6 +227,31 @@ func discoverArt(dir string) []artItem {
 		}
 		label, rank := artLabelAndRank(e.Name())
 		items = append(items, ranked{artItem{Name: e.Name(), Label: label}, rank})
+	}
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		m := seasonSubdirRe.FindStringSubmatch(e.Name())
+		if m == nil {
+			continue
+		}
+		seasonNo, _ := strconv.Atoi(m[1])
+		sub, err := os.ReadDir(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		for _, se := range sub {
+			if se.IsDir() || !imageExts[strings.ToLower(filepath.Ext(se.Name()))] {
+				continue
+			}
+			label, _ := artLabelAndRank(se.Name())
+			if label == "Poster" {
+				label = fmt.Sprintf("Season %d Poster", seasonNo)
+			}
+			name := e.Name() + "/" + se.Name()
+			items = append(items, ranked{artItem{Name: name, Label: label}, seasonArtRankBase + seasonNo})
+		}
 	}
 	sort.SliceStable(items, func(i, j int) bool {
 		if items[i].rank != items[j].rank {
