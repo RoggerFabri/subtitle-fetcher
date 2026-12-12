@@ -15,7 +15,7 @@ import { captionStrip, fileStrip } from '../components/captionStrip.js';
 import { coverageSentence } from '../components/titleRow.js';
 import { esc, toast, setBusy, middleTruncate } from '../utils.js';
 import { icon } from '../icons.js';
-import { apiGetNfo, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
+import { apiGetNfo, apiGetArtList, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
 import { groupBySeason, freshFileIds, subtitleSnapshot, filesToShow } from './titleData.js';
 import { artHTML, plotHTML, detailsBitsHTML } from './titleDetails.js';
 import { episodesHTML, fileActions } from './titleFiles.js';
@@ -35,6 +35,10 @@ let rawOpen = false;         // "Show NFO file" left open
 let openSeasons = new Set(); // season <details> keys left open
 let seasonsSeeded = false;
 let nfo = { status: 'idle', data: null, error: '' };  // idle | loading | ready | error
+// Folder art fallback: /api/media/{id}/art?list=1 lists the folder's images
+// with or without an NFO, so a title whose tvshow.nfo is missing (or whose NFO
+// carries no art) still shows its poster art. idle | loading | ready | empty.
+let folderArt = { status: 'idle', items: [] };
 let artIndex = 0;
 let backfilling = false;
 let artTouchOff = null;     // removes the current frame's swipe listeners
@@ -177,14 +181,25 @@ export function viewHTML(m, files, fresh) {
   // nfo.data is the API response ({ data, art, raw }); "ready" gates the art
   // overlay, the parsed bits and the plot row.
   const resp = nfo.status === 'ready' ? nfo.data : null;
+  const art = currentArt(resp);
+  const artSlot = art.length
+    ? artHTML(m.id, art, artIndex)
+    : folderArt.status === 'loading' ? '<div class="tv-art-loading" aria-hidden="true"></div>' : '';
   return `<div class="title-view">
     ${headHTML(m, isSeries, files, fresh)}
     ${fetchBar(m)}
-    ${resp?.art?.length ? artHTML(m.id, resp.art, artIndex) : ''}
+    ${artSlot}
     ${rowsCardHTML(m, files, resp)}
     ${isSeries ? episodesHTML(m, groups, openSeasons) : ''}
     ${footBar(m)}
   </div>`;
+}
+
+// The art the carousel shows: the NFO response when it carries art of its
+// own, else the folder's inventory from loadFolderArt.
+function currentArt(resp) {
+  if (resp?.art?.length) return resp.art;
+  return folderArt.status === 'ready' ? folderArt.items : [];
 }
 
 // innerHTML can't carry behaviour: season toggles and broken art need listeners.
@@ -270,6 +285,26 @@ function render() {
   restoreFocus(el, focus);
   // Deep links open before the library arrives; fetch details once it has.
   if (m?.has_nfo && nfo.status === 'idle') loadNfo(openId);
+  // No NFO at all: the folder's art inventory is the only art source left.
+  else if (m && !m.has_nfo) loadFolderArt(openId);
+}
+
+// Fetch the folder's art inventory once per open title. The NFO response stays
+// authoritative whenever it carries art, so this only ever fills the gap; a
+// failed or empty list leaves the view without a frame, as before.
+async function loadFolderArt(id) {
+  if (folderArt.status !== 'idle') return;
+  folderArt = { status: 'loading', items: [] };
+  render(); // shimmer band while the list is in flight
+  try {
+    const items = await apiGetArtList(id);
+    if (openId !== id) return;
+    folderArt = { status: items.length ? 'ready' : 'empty', items };
+  } catch {
+    if (openId !== id) return;
+    folderArt = { status: 'empty', items: [] };
+  }
+  render();
 }
 
 async function loadNfo(id) {
@@ -284,6 +319,10 @@ async function loadNfo(id) {
     nfo = { status: 'error', data: null, error: `Couldn't load the details. ${err?.message || ''}`.trim() };
   }
   render();
+  // NFO missing (404) or parsed without art: fall back to the folder's own
+  // inventory, which the art endpoint serves without an NFO. The openId check
+  // keeps a stale load from pinning the currently open title's shimmer.
+  if (openId === id && !nfo.data?.art?.length) loadFolderArt(id);
 }
 
 function onData() {
@@ -315,7 +354,7 @@ function onBusy() {
 // Replace the figure in place and rebind what innerHTML can't carry; the
 // chevrons, dots and swipe all page through this one path.
 function rerenderArt(el) {
-  const art = nfo.data?.art || [];
+  const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
   const figure = el?.querySelector('.tv-art');
   if (!figure) return render();
   const focus = focusSelector(figure);
@@ -329,14 +368,14 @@ function rerenderArt(el) {
 }
 
 function artStep(step) {
-  const art = nfo.data?.art || [];
+  const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
   if (art.length < 2) return;
   artIndex = (artIndex + step + art.length) % art.length;
   rerenderArt(hostEl());
 }
 
 function artGo(index) {
-  const art = nfo.data?.art || [];
+  const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
   if (index < 0 || index >= art.length) return;
   artIndex = index;
   rerenderArt(hostEl());
@@ -398,6 +437,7 @@ export function openTitle(id) {
     seasonsSeeded = false;
     artIndex = 0;
     nfo = { status: 'idle', data: null, error: '' };
+    folderArt = { status: 'idle', items: [] };
     backfilling = false;
     artTouchOff = null;
     for (const off of offs) off();
@@ -436,6 +476,7 @@ export function closeTitleView() {
   openSeasons = new Set();
   seasonsSeeded = false;
   nfo = { status: 'idle', data: null, error: '' };
+  folderArt = { status: 'idle', items: [] };
   artIndex = 0;
   backfilling = false;
   artTouchOff = null;

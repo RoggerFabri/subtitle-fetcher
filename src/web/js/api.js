@@ -31,6 +31,13 @@ export async function apiGetNfo(id) {
   return res.json();
 }
 
+// The folder's art inventory, served without an NFO: [{ name, label }].
+export async function apiGetArtList(id) {
+  const res = await fetch(`/api/media/${id}/art?list=1`);
+  if (!res.ok) throw new Error("Failed to load art list");
+  return (await res.json()).items || [];
+}
+
 export async function apiPostScan() {
   const res = await fetch('/api/scan', { method: 'POST' });
   if (!res.ok) {

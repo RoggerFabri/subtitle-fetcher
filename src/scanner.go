@@ -260,14 +260,20 @@ func scanMovieFS(dir, priorSig string) ([]fileResult, string, bool, error) {
 }
 
 // scanSeriesFS reads a series folder. A series' files live one level deeper, in
-// season folders, so the show-root mtime alone is not enough — adding an
-// episode changes the season folder's mtime, not the show root's. The signature
-// is therefore composed from every season folder's name and mtime, which also
-// captures whole seasons being added, removed, or renamed.
+// season folders, so the season folders alone are not the whole signature:
+// files placed in the show root — tvshow.nfo, poster art — change only the
+// root's mtime, and missing those would hide a newly added NFO forever. The
+// signature therefore carries the show root's own mtime (prefixed "root=")
+// plus every season folder's name and mtime, which also captures episodes and
+// whole seasons being added, removed, or renamed.
 func scanSeriesFS(dir, priorSig string) ([]fileResult, string, bool, error) {
 	seasons, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, "", false, err
+	}
+	rootSig := ""
+	if di, err := os.Stat(dir); err == nil {
+		rootSig = dirSig(di)
 	}
 
 	type seasonDir struct{ name, path string }
@@ -286,6 +292,9 @@ func scanSeriesFS(dir, priorSig string) ([]fileResult, string, bool, error) {
 	}
 	sort.Strings(sigParts)
 	sig := strings.Join(sigParts, ";")
+	if rootSig != "" {
+		sig = "root=" + rootSig + ";" + sig
+	}
 	if priorSig != "" && priorSig == sig {
 		return nil, sig, true, nil
 	}

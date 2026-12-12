@@ -187,6 +187,29 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
 .tv-art-img { width: 100%; height: 100%; object-fit: contain; }
 .tv-art-img.is-broken { visibility: hidden; }
 @media (max-width: 719px) { .tv-art-frame { height: 240px; } }
+/* Folder-art fallback while /art?list=1 is in flight: the frame's box with
+   the shared shimmer band — the art-shimmer keyframes live in views.css, which
+   loads on every page, so they are referenced, not duplicated. base.css's
+   prefers-reduced-motion rule flattens the animation for those users. */
+.tv-art-loading {
+  position: relative;
+  width: 100%; max-width: 100%; height: 300px;
+  border-radius: var(--radius);
+  background: var(--auditorium);
+  overflow: hidden;
+}
+.tv-art-loading::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--aisle) 60%, transparent) 50%,
+    transparent 70%);
+  transform: translateX(-100%);
+  animation: art-shimmer 1.4s ease-in-out infinite;
+}
+@media (max-width: 719px) { .tv-art-loading { height: 240px; } }
 .tv-art-bar { display: flex; align-items: center; gap: var(--s-2); }
 .tv-art-prev svg { transform: scaleX(-1); }
 .tv-art-cap { color: var(--dim); font-size: var(--fs-14); }
