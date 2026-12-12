@@ -134,6 +134,13 @@ function typeToggle() {
   </div>`;
 }
 
+// quotaNote is the fetch-all confirm's quota sentence. SubDL and Wyzie impose
+// daily request limits too (both have answered 429 daily_limit in production),
+// so the old "Other providers have no daily limit" claim is gone.
+export function quotaNote(remaining) {
+  return `OpenSubtitles allows ${fmt(remaining)} more downloads today. SubDL and Wyzie also have daily request limits.`;
+}
+
 async function fetchAll() {
   if (running || pending) return;
   // "Fetch all" means all: the type toggle narrows the list, not the queue.
@@ -147,7 +154,7 @@ async function fetchAll() {
     try {
       const r = await apiTestProvider('opensubtitles');
       if (r?.ok && Number.isFinite(r.remaining_downloads)) {
-        body += `<p>OpenSubtitles allows ${fmt(r.remaining_downloads)} more downloads today. Other providers have no daily limit.</p>`;
+        body += `<p>${quotaNote(r.remaining_downloads)}</p>`;
       }
     } catch { /* omit the line */ }
   }

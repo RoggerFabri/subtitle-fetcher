@@ -20,14 +20,17 @@ const subdlDLBase = "https://dl.subdl.com/subtitle"
 // --- subdlProvider implements subtitleProvider via the SubDL API. ---
 
 type subdlProvider struct {
-	apiKey string
-	hc     *http.Client
+	apiKey  string
+	hc      *http.Client
+	base    string // API base URL; tests point it at a local server
+	blocker dailyBlocker
 }
 
 func newSubDLProvider(apiKey string) *subdlProvider {
 	return &subdlProvider{
 		apiKey: apiKey,
 		hc:     &http.Client{Timeout: 30 * time.Second},
+		base:   subdlAPIBase,
 	}
 }
 
@@ -235,7 +238,11 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 }
 
 func (p *subdlProvider) search(params map[string]string) ([]map[string]any, error) {
-	u, _ := url.Parse(subdlAPIBase)
+	if p.blocker.blocked(time.Now()) {
+		// Daily quota exhausted; the 429 that set this already logged the deadline.
+		return nil, nil
+	}
+	u, _ := url.Parse(p.base)
 	q := u.Query()
 	for k, v := range params {
 		q.Set(k, v)
@@ -256,7 +263,15 @@ func (p *subdlProvider) search(params map[string]string) ([]map[string]any, erro
 	}
 
 	if resp.StatusCode == 403 || resp.StatusCode == 429 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		resp.Body.Close()
+		if isDailyLimit(resp.StatusCode, body) {
+			until := nextUTCMidnight(time.Now())
+			if p.blocker.set(until) {
+				fmt.Printf("[subdl] daily limit reached — skipping until %s\n", formatReset(until))
+			}
+			return nil, nil
+		}
 		fmt.Printf("[subdl] rate limited (%d), retrying in 3s…\n", resp.StatusCode)
 		time.Sleep(3 * time.Second)
 		req2, _ := http.NewRequest("GET", u.String(), nil)

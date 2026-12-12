@@ -73,6 +73,7 @@ docker-compose.yaml
 | `scanner.go` | Recursive FS walk; writes scan results to DB |
 | `media.go` | Video file discovery, subtitle sidecar detection, `subtitlePath` |
 | `fetch.go` | `subtitleProvider` interface, `SubtitleCandidate` struct, `fetchWithProviders`, ZIP extraction |
+| `cooldown.go` | `dailyBlocker`: per-provider daily-quota cooldown (SubDL/Wyzie), `reset_at` parsing, daily-vs-burst 429 detection |
 | `opensubtitles.go` | OpenSubtitles REST API client + `subtitleProvider` implementation |
 | `subdl.go` | SubDL API client + `subtitleProvider` implementation |
 | `wyzie.go` | Wyzie API client + `subtitleProvider` implementation |
@@ -153,3 +154,5 @@ Both `upsertMedia` and `upsertFile` write `added_at` only on the initial INSERT 
 ### Rate limiting
 
 OpenSubtitles: every search sleeps 1 s; HTTP 429/502/503/504 retries once after 10 s.
+
+SubDL / Wyzie: a 429 whose body marks a **daily** quota (subdl `daily_limit`; wyzie `reset_at` / "Daily request limit") blocks that provider for the rest of the day — until wyzie's `reset_at`, else next 00:00 UTC — logged once; later searches skip the HTTP call instead of retrying into a limit that cannot reset yet (`src/cooldown.go`). Burst 429s and wyzie 403/503 keep the old single 3 s / 5 s retry.

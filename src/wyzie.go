@@ -16,12 +16,14 @@ import (
 const wyzieBase = "https://sub.wyzie.io/search"
 
 type wyzieProvider struct {
-	apiKey string
-	hc     *http.Client
+	apiKey  string
+	hc      *http.Client
+	base    string // API base URL; tests point it at a local server
+	blocker dailyBlocker
 }
 
 func newWyzieProvider(apiKey string) *wyzieProvider {
-	return &wyzieProvider{apiKey: apiKey, hc: &http.Client{Timeout: 30 * time.Second}}
+	return &wyzieProvider{apiKey: apiKey, hc: &http.Client{Timeout: 30 * time.Second}, base: wyzieBase}
 }
 
 func (p *wyzieProvider) Name() string { return "wyzie" }
@@ -206,7 +208,11 @@ func (p *wyzieProvider) DownloadCandidate(handle, videoPath string) (string, err
 }
 
 func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) ([]map[string]any, error) {
-	u, _ := url.Parse(wyzieBase)
+	if p.blocker.blocked(time.Now()) {
+		// Daily quota exhausted; the 429 that set this already logged the deadline.
+		return nil, nil
+	}
+	u, _ := url.Parse(p.base)
 	q := u.Query()
 	q.Set("id", "tt"+imdbID)
 	q.Set("language", "en")
@@ -237,6 +243,16 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 		return nil, nil
 	}
 	if resp.StatusCode == 403 || resp.StatusCode == 429 || resp.StatusCode == 503 {
+		if isDailyLimit(resp.StatusCode, body) {
+			until, ok := parseResetAt(body)
+			if !ok {
+				until = nextUTCMidnight(time.Now())
+			}
+			if p.blocker.set(until) {
+				fmt.Printf("[wyzie] daily limit reached — skipping until %s\n", formatReset(until))
+			}
+			return nil, nil
+		}
 		// Wyzie occasionally returns 403 as a transient throttle signal.
 		// Wait and retry once before giving up.
 		fmt.Printf("[wyzie] server returned %d, waiting 5s and retrying…\n", resp.StatusCode)
