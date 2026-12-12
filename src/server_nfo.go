@@ -50,14 +50,32 @@ func (s *server) handleMediaNFO(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, resp)
 }
 
-// handleMediaArt serves an image file from a media folder. Only bare filenames
-// (no path separators or "..") with an image extension are accepted, and the
-// resolved path must stay inside the media folder — so this can't be used to
-// read arbitrary files off disk.
+// handleMediaArt either lists the art images found in a media folder
+// (?list=1, JSON, no NFO required) or serves one image file from it. Only bare
+// filenames (no path separators or "..") with an image extension are accepted,
+// and the resolved path must stay inside the media folder — so this can't be
+// used to read arbitrary files off disk.
 func (s *server) handleMediaArt(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		jsonError(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	var mediaPath string
+	lookupErr := s.db.QueryRow(`SELECT path FROM media WHERE id=?`, id).Scan(&mediaPath)
+	if r.URL.Query().Get("list") == "1" {
+		// Listing mode: return the folder's art inventory without needing an
+		// NFO. Unknown media id is 404; a folder with no images is an empty
+		// array, never null and never 404.
+		if lookupErr != nil {
+			jsonError(w, "not found", http.StatusNotFound)
+			return
+		}
+		items := discoverArt(mediaPath)
+		if items == nil {
+			items = []artItem{}
+		}
+		jsonOK(w, map[string]any{"items": items})
 		return
 	}
 	name := r.URL.Query().Get("name")
@@ -65,8 +83,7 @@ func (s *server) handleMediaArt(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, "bad art name", http.StatusBadRequest)
 		return
 	}
-	var mediaPath string
-	if err := s.db.QueryRow(`SELECT path FROM media WHERE id=?`, id).Scan(&mediaPath); err != nil {
+	if lookupErr != nil {
 		jsonError(w, "not found", http.StatusNotFound)
 		return
 	}

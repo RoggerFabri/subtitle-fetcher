@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -186,6 +189,87 @@ func TestHandleReport_CountsMatchFiles(t *testing.T) {
 	}
 	if b := byName["Movie B (2021)"]; b.TotalCount != 2 || b.SubtitlesCount != 1 {
 		t.Errorf("Movie B: want 1/2, got %d/%d", b.SubtitlesCount, b.TotalCount)
+	}
+}
+
+// ── /api/media/{id}/art?list=1 ───────────────────────────────────────────────
+
+func seedArtMedia(t *testing.T, s *server, dir, name string) int64 {
+	t.Helper()
+	id, err := upsertMedia(s.db, dir, name, "movie")
+	if err != nil {
+		t.Fatalf("upsertMedia: %v", err)
+	}
+	return id
+}
+
+func TestHandleMediaArt_ListReturnsItems(t *testing.T) {
+	s := newTestServer(t)
+	dir := t.TempDir()
+	for _, f := range []string{"poster.jpg", "fanart.jpg", "notes.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mid := seedArtMedia(t, s, dir, "Movie A (2020)")
+
+	req := httptest.NewRequest("GET", "/api/media/"+itoa(mid)+"/art?list=1", nil)
+	req.SetPathValue("id", itoa(mid))
+	w := httptest.NewRecorder()
+	s.handleMediaArt(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", w.Code)
+	}
+	var resp struct {
+		Items []artItem `json:"items"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(resp.Items) != 2 {
+		t.Fatalf("want 2 items, got %d", len(resp.Items))
+	}
+	// poster-first ordering, labels from artLabelAndRank
+	if resp.Items[0].Name != "poster.jpg" || resp.Items[0].Label != "Poster" {
+		t.Errorf("first item: want poster.jpg/Poster, got %s/%s", resp.Items[0].Name, resp.Items[0].Label)
+	}
+	if resp.Items[1].Name != "fanart.jpg" || resp.Items[1].Label != "Backdrop" {
+		t.Errorf("second item: want fanart.jpg/Backdrop, got %s/%s", resp.Items[1].Name, resp.Items[1].Label)
+	}
+}
+
+func TestHandleMediaArt_ListUnknownID_Returns404(t *testing.T) {
+	s := newTestServer(t)
+
+	req := httptest.NewRequest("GET", "/api/media/999/art?list=1", nil)
+	req.SetPathValue("id", "999")
+	w := httptest.NewRecorder()
+	s.handleMediaArt(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("want 404, got %d", w.Code)
+	}
+}
+
+func TestHandleMediaArt_ListEmptyFolder_ReturnsEmptyArray(t *testing.T) {
+	s := newTestServer(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "notes.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mid := seedArtMedia(t, s, dir, "Movie B (2021)")
+
+	req := httptest.NewRequest("GET", "/api/media/"+itoa(mid)+"/art?list=1", nil)
+	req.SetPathValue("id", itoa(mid))
+	w := httptest.NewRecorder()
+	s.handleMediaArt(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), `"items":[]`) {
+		t.Errorf("want empty JSON array, got body %q", w.Body.String())
 	}
 }
 
