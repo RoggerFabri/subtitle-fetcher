@@ -7,7 +7,7 @@ export const state = {
   health: null,              // raw GET /api/health
   loaded: false,             // true once loadAll has finished (successfully or not)
   loadError: null,           // message when the first load failed
-  route: { name: 'missing', params: {}, base: 'missing' },
+  route: { name: 'library', params: {}, base: 'library' },
   scan: { running: false, current: 0, total: 0, source: '' },
   busy: new Set(),           // busy keys, see fetching.js busyKey
   justFilled: new Set(),     // media ids whose caption strip should animate once

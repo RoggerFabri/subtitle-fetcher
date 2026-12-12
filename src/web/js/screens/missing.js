@@ -16,6 +16,7 @@ import { apiTestProvider } from '../api.js';
 import { toast, setBusy, fmt } from '../utils.js';
 import { setupSteps } from './setup.js';
 import { createQueue } from '../queue.js';
+import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
 
 const TYPE_KEY = 'sf.missing.type';
 const TYPES = ['all', 'movies', 'series'];
@@ -188,6 +189,7 @@ registerActions({
 export function mount(el) {
   root = el;
   readType();
+  bindViewSwitcher(root, () => update());
   offs = [on('busy', () => applyBusy(root))];
   update();
 }
@@ -211,12 +213,19 @@ export function update() {
     ? `<p class="subtitle-text">${fmt(missingFiles)} ${missingFiles === 1 ? 'file is' : 'files are'} waiting for subtitles.</p>
        <button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch all missing'}</button>`
     : '<p class="subtitle-text">Every file has subtitles.</p>';
+  // The view switcher stays on the screen even when nothing is missing; the
+  // type toggle only makes sense with incomplete titles. Rows-only dispatch
+  // for now: Tasks 4-6 add the other renderers behind the same hook.
+  const filterRow = `<div class="missing-filter">
+    ${viewSwitcherHTML(currentView())}
+    ${missingFiles > 0 ? typeToggle() : ''}
+  </div>`;
   const below = missingFiles > 0
-    ? `<div class="missing-filter">${typeToggle()}</div>
+    ? `${filterRow}
        ${items.length > 0
          ? `<div class="title-list">${rows}</div>`
          : `<p class="lead missing-empty">${type === 'series' ? 'No series' : 'No movies'} are missing subtitles.</p>`}`
-    : '';
+    : filterRow;
   root.innerHTML = `<div class="missing-hero">${hero}</div>${below}`;
   applyBusy(root);
 }

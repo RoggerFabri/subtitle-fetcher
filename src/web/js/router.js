@@ -2,7 +2,7 @@ import { state } from './state.js';
 import { emit } from './events.js';
 
 const SETTINGS_SECTIONS = ['providers', 'library', 'backup', 'appearance'];
-const HOME = { name: 'missing', params: {} };
+const HOME = { name: 'library', params: {} };
 
 export function parseHash(hash) {
   const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -26,7 +26,7 @@ export function parseHash(hash) {
 // screen as `base`; the base stays mounted (and scrolled) underneath.
 export function nextRoute(prev, parsed) {
   if (parsed.name === 'title') {
-    return { ...parsed, base: prev ? prev.base : 'missing' };
+    return { ...parsed, base: prev ? prev.base : 'library' };
   }
   return { ...parsed, base: parsed.name };
 }

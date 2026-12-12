@@ -16,13 +16,13 @@ function fakeBrowser(startHash = '') {
     replaceState(s, _t, hash) { entries[i] = { state: s, hash }; },
     back() { if (i > 0) { i--; syncFromLocation(); } },
   };
-  state.route = { name: 'missing', params: {}, base: 'missing' };
+  state.route = { name: 'library', params: {}, base: 'library' };
   syncFromLocation();
 }
 
-test('empty and unknown hashes go to missing', () => {
-  for (const h of ['', '#', '#/', '#/nope', '#/missing']) {
-    assert.deepEqual(parseHash(h), { name: 'missing', params: {} }, h);
+test('empty and unknown hashes go to library', () => {
+  for (const h of ['', '#', '#/', '#/nope', '#/library']) {
+    assert.deepEqual(parseHash(h), { name: 'library', params: {} }, h);
   }
 });
 
@@ -37,8 +37,8 @@ test('library and settings sections', () => {
 
 test('title route needs a numeric id', () => {
   assert.deepEqual(parseHash('#/title/12'), { name: 'title', params: { id: 12 } });
-  assert.deepEqual(parseHash('#/title/abc'), { name: 'missing', params: {} });
-  assert.deepEqual(parseHash('#/title/'), { name: 'missing', params: {} });
+  assert.deepEqual(parseHash('#/title/abc'), { name: 'library', params: {} });
+  assert.deepEqual(parseHash('#/title/'), { name: 'library', params: {} });
 });
 
 test('title keeps the screen it was opened from as base', () => {
@@ -53,8 +53,8 @@ test('title keeps the screen it was opened from as base', () => {
   assert.equal(s.base, 'settings');
 });
 
-test('title opened directly falls back to missing as base', () => {
-  assert.equal(nextRoute(null, parseHash('#/title/3')).base, 'missing');
+test('title opened directly falls back to library as base', () => {
+  assert.equal(nextRoute(null, parseHash('#/title/3')).base, 'library');
 });
 
 test('one close returns to the list after moving between titles', () => {
@@ -71,8 +71,8 @@ test('one close returns to the list after moving between titles', () => {
 test('closing a deep-linked title replaces it with its base screen', () => {
   fakeBrowser('#/title/3');
   closeTitle();
-  assert.equal(state.route.name, 'missing');
-  assert.equal(location.hash, '#/missing');
+  assert.equal(state.route.name, 'library');
+  assert.equal(location.hash, '#/library');
   assert.equal(history.length, 1);
 });
 

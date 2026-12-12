@@ -15,6 +15,7 @@ import { icon } from '../icons.js';
 import {
   defaultFilters, applyFilters, activeFilterCount, loadFilters, saveFilters,
 } from './libraryFilters.js';
+import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
 
 // Chip labels for the active filters; sort and search text get no chip.
 const CHIP_LABELS = {
@@ -162,6 +163,7 @@ function buildShell() {
       <button type="button" class="button" data-action="library.open-filters">
         ${icon('filter')}<span>Filters</span><span class="lib-badge num" hidden></span>
       </button>
+      ${viewSwitcherHTML(currentView())}
     </div>
     <div class="lib-chips-slot"></div>
     <div class="lib-list"></div>`;
@@ -192,6 +194,9 @@ function buildShell() {
     refresh();
     searchInput.focus();
   });
+  // Rows-only dispatch for now: every view re-renders the rows list until
+  // Tasks 4-6 add the poster/banner/overview renderers behind this hook.
+  bindViewSwitcher(root, () => refresh());
   built = true;
 }
 

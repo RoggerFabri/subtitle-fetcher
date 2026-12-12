@@ -160,7 +160,8 @@ small, .text-small { font-size: var(--fs-14); }
   font-weight: 600; cursor: pointer;
 }
 .segmented button:hover { color: var(--projector); }
-.segmented button[aria-pressed="true"] { background: var(--seat-hover); color: var(--projector); }
+.segmented button[aria-pressed="true"],
+.segmented button[aria-checked="true"] { background: var(--seat-hover); color: var(--projector); }
 
 /* ---------- Shell ---------- */
 .topbar {
