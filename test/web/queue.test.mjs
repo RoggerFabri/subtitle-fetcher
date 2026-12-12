@@ -85,6 +85,18 @@ test('a rejected run counts as empty and does not throw', async () => {
   assert.equal(res.downloaded, 0);
 });
 
+test('stop() once everything is in flight is not a user stop', async () => {
+  const q = createQueue({
+    ids: [1, 2],
+    run: async () => { await tick(); return { downloaded: 1 }; },
+  });
+  const p = q.start();
+  q.stop(); // both ids already started: nothing is skipped
+  const res = await p;
+  assert.equal(res.stoppedReason, null);
+  assert.equal(res.done, 2);
+});
+
 test('onProgress fires after each completion', async () => {
   const seen = [];
   const q = createQueue({

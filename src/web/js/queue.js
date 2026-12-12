@@ -3,15 +3,17 @@
 // in a row come back with nothing downloaded (a provider is likely out of
 // downloads). Pure logic — no DOM — so tests can drive it in Node.
 export function createQueue({ ids, run, concurrency = 2, emptyStopAfter = 5, onProgress = () => {} }) {
+  const total = ids.length;
+  let next = 0;
   let stoppedReason = null;
 
   function stop() {
-    if (!stoppedReason) stoppedReason = 'user';
+    // A stop that skips nothing — every id is already in flight — is not a
+    // user stop; the queue just finishes normally.
+    if (!stoppedReason && next < total) stoppedReason = 'user';
   }
 
   async function start() {
-    const total = ids.length;
-    let next = 0;
     let done = 0;
     let downloaded = 0;
     let emptyStreak = 0;

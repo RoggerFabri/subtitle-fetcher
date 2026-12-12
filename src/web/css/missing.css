@@ -72,3 +72,9 @@
 @media (max-width: 719px) {
   .screen-missing .missing-hero { padding: var(--s-6) var(--s-3); }
 }
+
+@media (min-width: 720px) {
+  /* Movie rows carry a second button next to Fetch; a fixed action column
+     keeps caption strips of movies and series lined up. */
+  .screen-missing .title-row { grid-template-columns: minmax(0, 1fr) 200px 240px; }
+}

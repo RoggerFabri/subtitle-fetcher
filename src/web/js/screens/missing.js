@@ -24,8 +24,11 @@ const TYPE_LABELS = { all: 'All', movies: 'Movies', series: 'Series' };
 let root = null;
 let offs = [];
 let type = 'all';
-let queue = null;   // the running fetch-all queue, if any
+let queue = null;      // the running fetch-all queue, if any
 let running = false;
+let pending = false;   // a fetch-all is at the confirm/quota stage
+let stopping = false;  // Stop was pressed; in-flight titles finish
+let progress = { done: 0, total: 0 };
 
 function readType() {
   try {
@@ -34,11 +37,10 @@ function readType() {
   } catch { /* private mode: keep the default */ }
 }
 
-// Incomplete titles for the current filter, new content first.
-function listed(media) {
-  const items = media.filter(m =>
-    (m.total_count || 0) > 0 && m.status !== 'complete' &&
-    (type === 'all' || (type === 'movies' ? m.type !== 'series' : m.type === 'series')));
+// Every incomplete title, new content first. The queue and the list share this
+// order; the type toggle only narrows the list, never what "Fetch all" fetches.
+function incomplete(media) {
+  const items = media.filter(m => (m.total_count || 0) > 0 && m.status !== 'complete');
   const isNew = m => m.is_new || (m.new_episodes || 0) > 0;
   items.sort((a, b) => {
     if (isNew(a) !== isNew(b)) return isNew(a) ? -1 : 1;
@@ -48,6 +50,27 @@ function listed(media) {
     return String(a.name).localeCompare(String(b.name));
   });
   return items;
+}
+
+function listed(media) {
+  return incomplete(media).filter(m =>
+    type === 'all' || (type === 'movies' ? m.type !== 'series' : m.type === 'series'));
+}
+
+// One line for the whole queue: progress while running, "stopping" once Stop
+// was pressed (with the button dropped), called right after createQueue too so
+// the line exists before the first title finishes.
+function renderQueueStatus() {
+  if (stopping) {
+    setStatus('queue', { text: 'Stopping after the current titles…' });
+    return;
+  }
+  setStatus('queue', {
+    text: `Fetching ${fmt(progress.done)} of ${fmt(progress.total)} titles`,
+    progress: progress.total ? progress.done / progress.total : 0,
+    actionLabel: 'Stop',
+    action: () => { stopping = true; queue?.stop(); renderQueueStatus(); },
+  });
 }
 
 function rowHtml(m) {
@@ -81,34 +104,36 @@ function typeToggle() {
 }
 
 async function fetchAll() {
-  if (running) return;
-  const ids = listed(state.media).map(m => m.id);
+  if (running || pending) return;
+  // "Fetch all" means all: the type toggle narrows the list, not the queue.
+  const ids = incomplete(state.media).map(m => m.id);
   if (ids.length === 0) return;
+  pending = true; // a second click must not open another confirm mid-await
 
   let body = `<p>This fetches subtitles for ${fmt(ids.length)} titles, two at a time. Keep this tab open until it finishes.</p>`;
   if (state.health?.providers?.opensubtitles?.enabled) {
     // The quota line is a courtesy: any failure just leaves it out.
     try {
       const r = await apiTestProvider('opensubtitles');
-      if (r && !r.error && Number.isFinite(r.downloads_remaining)) {
-        body += `<p>OpenSubtitles allows ${fmt(r.downloads_remaining)} more downloads today. Other providers have no daily limit.</p>`;
+      if (r?.ok && Number.isFinite(r.remaining_downloads)) {
+        body += `<p>OpenSubtitles allows ${fmt(r.remaining_downloads)} more downloads today. Other providers have no daily limit.</p>`;
       }
     } catch { /* omit the line */ }
   }
   const ok = await confirmDialog({ title: 'Fetch all missing subtitles?', body, confirmLabel: 'Fetch all' });
+  pending = false;
   if (!ok) return;
 
   running = true;
+  stopping = false;
+  progress = { done: 0, total: ids.length };
+  renderQueueStatus();
   queue = createQueue({
     ids,
     run: (id) => fetchTitle(id, { quiet: true }),
-    onProgress: ({ done, total }) => {
-      setStatus('queue', {
-        text: `Fetching ${fmt(done)} of ${fmt(total)} titles`,
-        progress: total ? done / total : 0,
-        actionLabel: 'Stop',
-        action: () => queue?.stop(),
-      });
+    onProgress: (p) => {
+      progress = { done: p.done, total: p.total };
+      renderQueueStatus();
       update();
     },
   });
@@ -187,9 +212,13 @@ export function update() {
     ? `<p class="subtitle-text">${fmt(missingFiles)} ${missingFiles === 1 ? 'file is' : 'files are'} waiting for subtitles.</p>
        <button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch all missing'}</button>`
     : '<p class="subtitle-text">Every file has subtitles.</p>';
-  root.innerHTML = `
-    <div class="missing-hero">${hero}</div>
-    ${items.length > 0 ? `<div class="missing-filter">${typeToggle()}</div><div class="title-list">${rows}</div>` : ''}`;
+  const below = missingFiles > 0
+    ? `<div class="missing-filter">${typeToggle()}</div>
+       ${items.length > 0
+         ? `<div class="title-list">${rows}</div>`
+         : `<p class="lead missing-empty">${type === 'series' ? 'No series' : 'No movies'} are missing subtitles.</p>`}`
+    : '';
+  root.innerHTML = `<div class="missing-hero">${hero}</div>${below}`;
   applyBusy(root);
 }
 
