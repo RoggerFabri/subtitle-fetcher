@@ -1,0 +1,204 @@
+/* Settings screen: Providers / Library / Backup. Scoped under .screen-settings.
+   Colors come only from tokens so the screen also works on light themes. */
+
+.screen-settings .set-layout {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: var(--s-6);
+  align-items: start;
+}
+
+/* Section nav: a left list on wide screens. */
+.screen-settings .set-nav {
+  position: sticky;
+  top: calc(var(--topbar-h) + var(--s-4));
+  display: grid;
+}
+.screen-settings .set-nav-link {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding: var(--s-2) var(--s-3);
+  border-left: 2px solid transparent;
+  color: var(--dim);
+  font-weight: 600;
+  text-decoration: none;
+}
+.screen-settings .set-nav-link:hover { color: var(--projector); }
+.screen-settings .set-nav-link[aria-current="page"] {
+  color: var(--projector);
+  border-left-color: var(--caption);
+}
+
+.screen-settings .set-segments { display: none; }
+
+.screen-settings .set-main {
+  display: grid;
+  gap: var(--s-5);
+  min-width: 0;
+}
+.screen-settings .set-main > .lead { margin-bottom: calc(-1 * var(--s-2)); }
+
+/* Providers: hairline-separated rows, not boxed cards. */
+.screen-settings .set-providers { display: grid; }
+.screen-settings .set-provider {
+  display: grid;
+  gap: var(--s-3);
+  padding: var(--s-4) 0;
+  border-top: 1px solid var(--aisle);
+}
+.screen-settings .set-providers > .set-provider:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.screen-settings .set-provider-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.screen-settings .set-rank {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--aisle);
+  border-radius: 50%;
+  color: var(--dim);
+  font-size: var(--fs-14);
+  font-weight: 600;
+}
+.screen-settings .set-provider-name {
+  margin-right: auto;
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+.screen-settings .set-provider-order { display: flex; }
+
+/* Enable switch: 44px hit area, a 40×22 track inside. */
+.screen-settings .set-switch {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.screen-settings .set-switch-track {
+  position: relative;
+  display: block;
+  width: 40px;
+  height: 22px;
+  border: 1px solid var(--aisle);
+  border-radius: 11px;
+  transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
+}
+.screen-settings .set-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--dim);
+  transition: transform var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease);
+}
+.screen-settings .set-switch[aria-checked="true"] .set-switch-track {
+  background: color-mix(in srgb, var(--caption) 22%, transparent);
+  border-color: var(--caption);
+}
+.screen-settings .set-switch[aria-checked="true"] .set-switch-knob {
+  transform: translateX(18px);
+  background: var(--caption);
+}
+
+.screen-settings .set-provider-fields {
+  display: grid;
+  gap: var(--s-3);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  max-width: 640px;
+}
+.screen-settings .set-provider-links {
+  display: flex;
+  align-items: center;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+}
+.screen-settings .set-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  color: var(--dim);
+}
+.screen-settings .set-key .icon { width: 15px; height: 15px; }
+.screen-settings .set-key:hover { color: var(--projector); }
+
+.screen-settings .set-test-result {
+  min-height: 1.5em;
+  color: var(--dim);
+  font-size: var(--fs-14);
+}
+
+/* Library and Backup rows: label left, action right, hairline between. */
+.screen-settings .set-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--aisle);
+}
+.screen-settings .set-row-help {
+  flex: 1 1 260px;
+  color: var(--dim);
+  font-size: var(--fs-14);
+}
+.screen-settings .set-workers { max-width: 120px; }
+
+.screen-settings .set-tools { display: grid; gap: var(--s-2); }
+.screen-settings .set-tools-title {
+  font-size: var(--fs-16);
+  font-weight: 700;
+}
+
+/* Unsaved-changes bar: fixed at the bottom, above the tab bar on phone. */
+.screen-settings .set-dirty {
+  position: fixed;
+  z-index: 18;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  flex-wrap: wrap;
+  padding: var(--s-3) max(var(--gutter), env(safe-area-inset-right)) var(--s-3) max(var(--gutter), env(safe-area-inset-left));
+  background: var(--seat);
+  border-top: 1px solid var(--aisle);
+}
+.screen-settings .set-dirty[hidden] { display: none; }
+.screen-settings .set-dirty-text { font-weight: 600; }
+.screen-settings .set-dirty-actions { display: flex; gap: var(--s-2); }
+/* Room for the bar so the last row is never hidden behind it. */
+.screen-settings { padding-bottom: calc(var(--s-8) + 64px); }
+
+@media (max-width: 719px) {
+  .screen-settings .set-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-4);
+  }
+  .screen-settings .set-nav { display: none; }
+  .screen-settings .set-segments { display: inline-flex; }
+  .screen-settings .set-segments button {
+    flex: 1;
+    min-height: var(--tap);
+  }
+  .screen-settings .set-dirty {
+    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
+}

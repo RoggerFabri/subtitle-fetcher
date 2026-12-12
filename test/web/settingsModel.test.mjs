@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  PROVIDERS, AUTO_SCAN_OPTIONS, autoScanOptions,
+  toDraft, toPayload, moveProvider, isDirty, testResultText,
+} from '../../src/web/js/screens/settingsModel.js';
+
+// A raw GET /api/settings body, as the server sends it.
+const sample = {
+  provider_order: ['opensubtitles', 'subdl', 'wyzie'],
+  workers: 5,
+  auto_scan_interval: '30m',
+  tmdb_api_key: 'tmdb-key',
+  opensubtitles: { enabled: true, username: 'rogger', password: '', api_key: 'os-key' },
+  subdl: { enabled: false, api_key: 'subdl-key' },
+  wyzie: { enabled: true, api_key: '' },
+};
+
+test('PROVIDERS describes each provider, its fields and key link', () => {
+  assert.equal(PROVIDERS.opensubtitles.label, 'OpenSubtitles');
+  assert.deepEqual(
+    PROVIDERS.opensubtitles.fields.map(f => [f.key, f.label, Boolean(f.secret)]),
+    [['username', 'Username', false], ['password', 'Password', true], ['apiKey', 'API key', false]],
+  );
+  assert.equal(PROVIDERS.opensubtitles.keyUrl, 'https://www.opensubtitles.com/en/consumers');
+  assert.deepEqual(PROVIDERS.subdl.fields.map(f => f.key), ['apiKey']);
+  assert.equal(PROVIDERS.subdl.keyUrl, 'https://subdl.com/panel/api');
+  assert.deepEqual(PROVIDERS.wyzie.fields.map(f => f.key), ['apiKey']);
+  assert.equal(PROVIDERS.wyzie.keyUrl, 'https://sub.wyzie.io/redeem');
+});
+
+test('toDraft keeps order, workers, interval, TMDB key and provider fields', () => {
+  const draft = toDraft(sample);
+  assert.deepEqual(draft.order, ['opensubtitles', 'subdl', 'wyzie']);
+  assert.equal(draft.workers, 5);
+  assert.equal(draft.autoScan, '30m');
+  assert.equal(draft.tmdbKey, 'tmdb-key');
+  assert.deepEqual(draft.providers.opensubtitles,
+    { enabled: true, username: 'rogger', password: '', apiKey: 'os-key' });
+  assert.deepEqual(draft.providers.subdl, { enabled: false, apiKey: 'subdl-key' });
+  assert.deepEqual(draft.providers.wyzie, { enabled: true, apiKey: '' });
+});
+
+test('toPayload(toDraft(sample)) round-trips the server shape', () => {
+  assert.deepEqual(toPayload(toDraft(sample)), {
+    provider_order: ['opensubtitles', 'subdl', 'wyzie'],
+    workers: 5,
+    auto_scan_interval: '30m',
+    tmdb_api_key: 'tmdb-key',
+    opensubtitles: { enabled: true, username: 'rogger', password: '', openSubtitles_api_key: 'os-key' },
+    subdl: { enabled: false, api_key: 'subdl-key' },
+    wyzie: { enabled: true, api_key: '' },
+  });
+});
+
+test('isDirty is false after a round-trip and true after a field change', () => {
+  const draft = toDraft(sample);
+  assert.equal(isDirty(draft, toDraft(sample)), false);
+
+  const typed = toDraft(sample);
+  typed.providers.subdl.apiKey = 'new-key';
+  assert.equal(isDirty(typed, toDraft(sample)), true);
+
+  const renumbered = toDraft(sample);
+  renumbered.workers = '7'; // the number input yields a string while typing
+  assert.equal(isDirty(renumbered, toDraft(sample)), true);
+
+  const moved = toDraft(sample);
+  moved.order = moveProvider(moved.order, 'wyzie', -1);
+  assert.equal(isDirty(moved, toDraft(sample)), true);
+
+  const toggled = toDraft(sample);
+  toggled.providers.opensubtitles.enabled = false;
+  assert.equal(isDirty(toggled, toDraft(sample)), true);
+});
+
+test('moveProvider swaps neighbours and does nothing at the ends', () => {
+  const order = ['opensubtitles', 'subdl', 'wyzie'];
+  assert.deepEqual(moveProvider(order, 'subdl', -1), ['subdl', 'opensubtitles', 'wyzie']);
+  assert.deepEqual(moveProvider(order, 'subdl', 1), ['opensubtitles', 'wyzie', 'subdl']);
+  assert.deepEqual(moveProvider(order, 'opensubtitles', -1), order); // already first
+  assert.deepEqual(moveProvider(order, 'wyzie', 1), order);          // already last
+  assert.deepEqual(moveProvider(order, 'nope', 1), order);           // unknown name
+  assert.notEqual(moveProvider(order, 'subdl', -1), order);          // never mutates the input
+  assert.deepEqual(order, ['opensubtitles', 'subdl', 'wyzie']);
+});
+
+test('AUTO_SCAN_OPTIONS covers Off through Every 24 hours', () => {
+  assert.deepEqual(AUTO_SCAN_OPTIONS.map(o => o.value),
+    ['0', '15m', '30m', '1h', '2h', '6h', '12h', '24h']);
+  assert.deepEqual(AUTO_SCAN_OPTIONS[0], { value: '0', label: 'Off' });
+  assert.deepEqual(AUTO_SCAN_OPTIONS[1], { value: '15m', label: 'Every 15 minutes' });
+  assert.deepEqual(AUTO_SCAN_OPTIONS.at(-1), { value: '24h', label: 'Every 24 hours' });
+});
+
+test('autoScanOptions inserts an unknown current value after Off with its raw label', () => {
+  assert.deepEqual(autoScanOptions('30m').map(o => o.value),
+    AUTO_SCAN_OPTIONS.map(o => o.value));
+  const opts = autoScanOptions('45m');
+  assert.deepEqual(opts[0], { value: '0', label: 'Off' });
+  assert.deepEqual(opts[1], { value: '45m', label: '45m' });
+  assert.equal(opts[2].value, '15m');
+});
+
+test('testResultText formats the three provider-test outcomes', () => {
+  assert.equal(testResultText('opensubtitles', { ok: true, remaining_downloads: 20 }),
+    'Connected. 20 downloads left today.');
+  assert.equal(testResultText('subdl', { ok: true, results: 1 }), 'Connected.');
+  assert.equal(testResultText('wyzie', { ok: false, error: 'API key not configured' }),
+    "Couldn't connect: API key not configured");
+  assert.equal(testResultText('subdl', { error: 'boom' }), "Couldn't connect: boom");
+});
