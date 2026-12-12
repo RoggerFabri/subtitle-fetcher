@@ -17,6 +17,8 @@ import { toast, setBusy, fmt } from '../utils.js';
 import { setupSteps } from './setup.js';
 import { createQueue } from '../queue.js';
 import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
+import { observeLazy } from './views/kit.js';
+import { postersHTML, hydratePosters } from './views/posters.js';
 
 const TYPE_KEY = 'sf.missing.type';
 const TYPES = ['all', 'movies', 'series'];
@@ -30,6 +32,13 @@ let running = false;
 let pending = false;   // a fetch-all is at the confirm/quota stage
 let stopping = false;  // Stop was pressed; in-flight titles finish
 let progress = { done: 0, total: 0 };
+let lazyOff = null;    // the posters grid's lazy-reveal disconnect
+let renderSeq = 0;     // bump per update; late art from a stale render is dropped
+
+function stopLazy() {
+  lazyOff?.();
+  lazyOff = null;
+}
 
 function readType() {
   try {
@@ -79,6 +88,13 @@ function rowHtml(m) {
   // Movies get a secondary Choose… next to Fetch, for picking a subtitle by hand.
   const choose = `<button type="button" class="button button--quiet" data-action="missing.choose" data-id="${m.id}">Choose…</button>`;
   return titleRow(m, { secondary: choose });
+}
+
+// The list area for the current view. Posters get the fetch-action grid;
+// every other view (until Tasks 5-6 land) gets the rows list.
+function listView(items) {
+  if (currentView() === 'posters') return postersHTML(items, { actions: 'fetch' });
+  return `<div class="title-list">${items.map(rowHtml).join('')}</div>`;
 }
 
 function setupList(steps) {
@@ -196,6 +212,8 @@ export function mount(el) {
 
 export function update() {
   if (!root) return;
+  stopLazy();
+  const seq = ++renderSeq;
   if (!state.loaded) {
     root.innerHTML = '<p class="lead">Loading…</p>';
     return;
@@ -208,14 +226,13 @@ export function update() {
   }
   const { missingFiles } = summarize(state.media);
   const items = missingFiles > 0 ? listed(state.media) : [];
-  const rows = items.map(rowHtml).join('');
   const hero = missingFiles > 0
     ? `<p class="subtitle-text">${fmt(missingFiles)} ${missingFiles === 1 ? 'file is' : 'files are'} waiting for subtitles.</p>
        <button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch all missing'}</button>`
     : '<p class="subtitle-text">Every file has subtitles.</p>';
   // The view switcher stays on the screen even when nothing is missing; the
-  // type toggle only makes sense with incomplete titles. Rows-only dispatch
-  // for now: Tasks 4-6 add the other renderers behind the same hook.
+  // type toggle only makes sense with incomplete titles. listView() picks the
+  // renderer (posters today; banners/overview arrive in Tasks 5-6).
   const filterRow = `<div class="missing-filter">
     ${viewSwitcherHTML(currentView())}
     ${missingFiles > 0 ? typeToggle() : ''}
@@ -223,15 +240,26 @@ export function update() {
   const below = missingFiles > 0
     ? `${filterRow}
        ${items.length > 0
-         ? `<div class="title-list">${rows}</div>`
+         ? listView(items)
          : `<p class="lead missing-empty">${type === 'series' ? 'No series' : 'No movies'} are missing subtitles.</p>`}`
     : filterRow;
   root.innerHTML = `<div class="missing-hero">${hero}</div>${below}`;
   applyBusy(root);
+  if (currentView() === 'posters' && items.length > 0) {
+    const grid = root.querySelector('.view-grid');
+    // Art resolves after the markup: observe once it lands so anything
+    // already in sight reveals. A newer update (or unmount) wins.
+    hydratePosters(grid, items).then(() => {
+      if (seq !== renderSeq || !root) return;
+      lazyOff = observeLazy(grid);
+    });
+  }
 }
 
 export function unmount() {
   for (const off of offs) off();
   offs = [];
+  stopLazy();
+  renderSeq++;
   root = null;
 }
