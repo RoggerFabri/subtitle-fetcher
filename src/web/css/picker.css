@@ -1,0 +1,70 @@
+/* Subtitle and IMDb pickers (both dialogs carry .picker) and the subtitle
+   preview (.preview). Scoped to those roots; colours only from tokens, with
+   colour-mix for hover tints so light themes work unchanged. */
+
+.picker-search { position: relative; display: flex; align-items: center; }
+.picker-search .icon {
+  position: absolute; left: var(--s-3);
+  color: var(--dim);
+  pointer-events: none;
+}
+.picker-search .input { padding-left: var(--s-7); }
+
+.picker-results { margin-top: var(--s-3); }
+.picker-state { padding: var(--s-4) 0; }
+
+/* ---------- Result rows ---------- */
+
+.picker-row {
+  display: grid; gap: 2px;
+  width: 100%;
+  padding: var(--s-3);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.picker-row + .picker-row { border-top: 1px solid var(--aisle); }
+.picker-row:hover:not(:disabled),
+.imdb-pick:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--projector) 7%, transparent);
+}
+.picker-row:disabled { opacity: 0.55; cursor: default; }
+/* The downloading row: spinner in front of the label, on one line. */
+.picker-row.is-busy { display: flex; align-items: center; gap: var(--s-2); }
+.picker-row-name { font-weight: 600; overflow-wrap: anywhere; }
+.picker-row-meta {
+  display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
+  color: var(--dim); font-size: var(--fs-14);
+}
+
+/* ---------- IMDb rows ---------- */
+
+.imdb-list { display: grid; }
+.imdb-row { display: flex; align-items: center; gap: var(--s-2); }
+.imdb-row + .imdb-row { border-top: 1px solid var(--aisle); }
+.imdb-pick {
+  flex: 1; min-width: 0;
+  display: grid; gap: 2px;
+  padding: var(--s-3);
+  border: 0; border-radius: var(--radius);
+  background: transparent; color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.imdb-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.imdb-row-meta {
+  display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
+  color: var(--dim); font-size: var(--fs-14);
+}
+
+/* ---------- Preview ---------- */
+
+.preview-text {
+  /* No monospace face anywhere in this app. */
+  font-family: var(--font);
+  font-size: var(--fs-14);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

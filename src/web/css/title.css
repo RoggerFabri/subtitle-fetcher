@@ -1,0 +1,127 @@
+/* Title view: a right-hand panel at ≥ 1024px (base.css positions and scrolls
+   it) and a full-screen sheet below. Scoped to .title-view; colours come only
+   from tokens so light themes work unchanged. */
+
+.title-view {
+  display: grid;
+  gap: var(--s-5);
+  padding: var(--s-4) var(--s-4) var(--s-7);
+}
+
+/* In the sheet the dialog is a flex column; the view is its scroller. */
+dialog.sheet--full .title-view {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--s-3) var(--s-4) var(--s-8);
+}
+
+/* ---------- Header ---------- */
+
+.tv-head { display: grid; gap: var(--s-2); }
+.tv-head-top { display: flex; align-items: flex-start; gap: var(--s-2); }
+.tv-close { flex: none; }
+.tv-name {
+  flex: 1; min-width: 0;
+  font-size: var(--fs-25); font-weight: 700;
+  line-height: var(--lh-tight); letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.tv-meta {
+  display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
+  color: var(--dim); font-size: var(--fs-14);
+}
+.tv-head-actions { display: flex; }
+
+/* ---------- Sections ---------- */
+
+.tv-section { display: grid; gap: var(--s-3); align-content: start; }
+.tv-section h3 { font-size: var(--fs-16); font-weight: 700; }
+.tv-section p { max-width: none; }
+
+/* Seasons: hairline-separated rows, not boxed cards. */
+.tv-season { border-bottom: 1px solid var(--aisle); }
+.tv-season-head {
+  display: flex; align-items: center; gap: var(--s-3);
+  min-height: 44px; padding: var(--s-2) 0;
+  cursor: pointer;
+}
+.tv-season-title { font-weight: 600; }
+.tv-season-count { flex: 1; color: var(--dim); font-size: var(--fs-14); }
+.tv-season-note { color: var(--dim); font-size: var(--fs-14); }
+.tv-season-body { display: grid; padding-bottom: var(--s-3); }
+
+/* ---------- File rows ---------- */
+
+.tv-file {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) 0;
+}
+.tv-season-body .tv-file + .tv-file,
+.tv-files .tv-file + .tv-file { border-top: 1px solid var(--aisle); }
+.tv-file-code { color: var(--dim); font-size: var(--fs-14); }
+.tv-file-name {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tv-file-sub {
+  min-width: 0; max-width: 170px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--dim); font-size: var(--fs-14);
+}
+.tv-file-actions {
+  display: flex; align-items: center; justify-content: flex-end;
+  gap: var(--s-2);
+}
+@media (max-width: 719px) {
+  .tv-file { grid-template-columns: auto minmax(0, 1fr); }
+  .tv-file-actions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
+}
+
+/* ---------- Details ---------- */
+
+.tv-art { display: grid; gap: var(--s-2); justify-items: center; }
+.tv-art-img {
+  max-height: 300px; width: auto; max-width: 100%;
+  border-radius: var(--radius);
+}
+.tv-art-img.is-broken { display: none; }
+.tv-art-bar { display: flex; align-items: center; gap: var(--s-2); }
+.tv-art-prev svg { transform: scaleX(-1); }
+.tv-art-cap { color: var(--dim); font-size: var(--fs-14); }
+
+.tv-tagline { color: var(--dim); }
+.tv-genres { color: var(--dim); font-size: var(--fs-14); }
+
+.tv-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--s-1) var(--s-4);
+}
+.tv-fact { display: contents; }
+.tv-fact dt { color: var(--dim); }
+
+.tv-cast h4 { font-size: var(--fs-16); font-weight: 600; margin-bottom: var(--s-1); }
+.tv-cast-list { display: grid; gap: var(--s-1); }
+.tv-cast-item { display: flex; gap: var(--s-2); }
+.tv-cast-role { color: var(--dim); }
+
+.tv-raw summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.tv-raw-pre {
+  margin-top: var(--s-2);
+  padding: var(--s-3);
+  border: 1px solid var(--aisle);
+  border-radius: var(--radius);
+  background: var(--auditorium);
+  /* No monospace face anywhere in this app, raw XML included. */
+  font-family: var(--font);
+  font-size: var(--fs-14);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow-y: auto;
+}
