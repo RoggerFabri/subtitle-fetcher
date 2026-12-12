@@ -2,177 +2,62 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Subtitle Fetcher</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#231A28">
+<title>subtitle-fetcher</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
-<link rel="stylesheet" href="style.css">
+<link rel="preload" href="fonts/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
 </head>
 <body>
 
-<header>
-  <h1>Subtitle Fetcher</h1>
-  <div class="header-actions">
-    <button id="header-new-badge" class="header-new-badge hidden" title="Sort new additions first"><span id="header-new-count">0</span> new</button>
-    <button id="btn-mark-seen" class="mark-seen-btn hidden" title="Clear the NEW markers on everything">Mark all seen</button>
-    <button id="btn-auto-imdb" class="primary">Auto IMDB</button>
-    <button id="backfill-nfo-btn" class="primary" title="Fetch missing NFO metadata from TMDB">＋ NFOs</button>
-    <button id="btn-scan" class="primary">⟳ Scan</button>
-    <button id="btn-settings-gear">⚙ Settings</button>
-  </div>
+<a class="skip-link" href="#screen">Skip to content</a>
+
+<header class="topbar">
+  <a class="brand" href="#/missing" aria-label="subtitle-fetcher, go to Missing">
+    <svg class="brand-mark" viewBox="5 17 22 11.5" aria-hidden="true">
+      <rect x="6" y="18" width="20" height="3.5" rx="1.75"/>
+      <rect x="10" y="24" width="12" height="3.5" rx="1.75"/>
+    </svg>
+    <span class="brand-name">subtitle-fetcher</span>
+  </a>
+  <nav class="nav" aria-label="Main">
+    <a class="nav-link" href="#/missing" data-route="missing">Missing <span class="nav-count" data-missing-count hidden></span></a>
+    <a class="nav-link" href="#/library" data-route="library">Library</a>
+    <a class="nav-link" href="#/settings" data-route="settings">Settings</a>
+  </nav>
+  <div id="status" class="status" role="status" aria-live="polite" hidden></div>
 </header>
 
-<div class="tabs">
-  <div class="tab active" id="tab-library">Library</div>
-  <div class="tab" id="tab-settings">Settings</div>
-</div>
+<main id="screen" class="screen-host" tabindex="-1"></main>
 
-<main>
-  <!-- Library tab -->
-  <div id="panel-library">
-    <div class="stats" id="stats"></div>
-    <section id="recently-added" class="recently-added hidden">
-      <div class="recently-added-head">
-        <button id="recently-added-toggle" class="recently-added-toggle" title="Collapse / expand">
-          <span class="chevron" id="recently-added-chevron">▾</span>
-          <span class="recently-added-title">Recently Added</span>
-          <span id="recently-added-count" class="recently-added-count">0</span>
-        </button>
-      </div>
-      <div id="recently-added-body" class="recently-added-body"></div>
-    </section>
-    <div class="toolbar">
-      <div class="search-wrap">
-        <input id="search" type="text" placeholder="Search…">
-        <button id="search-clear" class="search-clear hidden">✕</button>
-      </div>
-      <div class="filter-groups">
-        <div class="filter-group">
-          <span class="filter-label">Type</span>
-          <div class="pills" data-filter="type">
-            <button class="pill active" data-value="">All</button>
-            <button class="pill" data-value="movie">Movies</button>
-            <button class="pill" data-value="series">Series</button>
-          </div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">Status</span>
-          <div class="pills" data-filter="status">
-            <button class="pill active" data-value="">All</button>
-            <button class="pill" data-value="complete">Complete</button>
-            <button class="pill" data-value="partial">Partial</button>
-            <button class="pill" data-value="missing">Missing</button>
-          </div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">IMDB</span>
-          <div class="pills" data-filter="imdb">
-            <button class="pill active" data-value="">All</button>
-            <button class="pill" data-value="yes">With IMDB</button>
-            <button class="pill" data-value="no">No IMDB</button>
-          </div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">NFO</span>
-          <div class="pills" data-filter="nfo">
-            <button class="pill active" data-value="">All</button>
-            <button class="pill" data-value="yes">With NFO</button>
-            <button class="pill" data-value="no">No NFO</button>
-          </div>
-        </div>
-        <div class="filter-group">
-          <span class="filter-label">Sort</span>
-          <div class="pills" data-filter="sort">
-            <button class="pill active" data-value="">Default</button>
-            <button class="pill" data-value="new">New first</button>
-            <button class="pill" data-value="name">Name</button>
-            <button class="pill" data-value="coverage">Coverage</button>
-            <button class="pill" data-value="type">Type</button>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="media-list" id="media-list"></div>
-  </div>
+<aside id="title-panel" class="title-panel" aria-label="Title details" hidden></aside>
 
-  <!-- Settings tab -->
-  <div id="panel-settings" class="hidden">
-    <div id="settings-panel">
-      <div id="provider-list"></div>
-      <button class="primary save-all-btn">Save all</button>
+<nav class="tabbar" aria-label="Main">
+  <a class="tab" href="#/missing" data-route="missing">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="14" width="17" height="3" rx="1.5"/><path d="M7 8.5h10"/></svg>
+    <span>Missing</span>
+  </a>
+  <a class="tab" href="#/library" data-route="library">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5.5h15M4.5 12h15M4.5 18.5h15"/></svg>
+    <span>Library</span>
+  </a>
+  <a class="tab" href="#/settings" data-route="settings">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+    <span>Settings</span>
+  </a>
+</nav>
 
-      <div class="section-divider"></div>
-      <h2 style="margin:0 0 8px;font-size:15px;">Export / Import</h2>
-      <p style="color:var(--muted);font-size:12px;margin-bottom:14px;">
-        Export saves all provider settings and IMDB IDs. Import matches by media name and skips unknowns.
-      </p>
-      <div style="display:flex;gap:10px">
-        <button id="btn-export">Export</button>
-        <label class="btn-import-label">
-          Import
-          <input type="file" id="import-file-input" accept=".json" style="display:none">
-        </label>
-      </div>
-      <div id="import-result"></div>
-    </div>
-  </div>
-</main>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
-<div id="toast-container"></div>
+<dialog id="title-sheet" class="sheet sheet--full" aria-label="Title details"></dialog>
+<dialog id="picker-dialog" class="sheet picker" aria-labelledby="picker-title"></dialog>
+<dialog id="imdb-dialog" class="sheet picker" aria-labelledby="imdb-title"></dialog>
+<dialog id="preview-dialog" class="sheet preview" aria-labelledby="preview-title"></dialog>
+<dialog id="filters-dialog" class="sheet filters" aria-labelledby="filters-title"></dialog>
+<dialog id="confirm-dialog" class="sheet sheet--small" aria-label="Confirm"></dialog>
 
-<div id="imdb-modal" class="modal-overlay hidden">
-  <div class="modal">
-    <div class="modal-header">
-      <span id="imdb-modal-title">Set IMDB ID</span>
-      <button class="modal-close" onclick="window.closeImdbPicker()">✕</button>
-    </div>
-    <div style="padding:12px 18px;border-bottom:1px solid var(--border);flex-shrink:0">
-      <input id="imdb-search-input" type="text" placeholder="Search title…"
-        style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;font-size:13px;outline:none"
-        oninput="window.onImdbSearchInput(this.value)">
-    </div>
-    <div id="imdb-picker-body" style="overflow-y:auto;max-height:55vh"></div>
-  </div>
-</div>
-
-<div id="picker-modal" class="modal-overlay hidden">
-  <div class="modal">
-    <div class="modal-header">
-      <span id="picker-title">Choose Subtitle</span>
-      <button class="modal-close" onclick="window.closePicker()">✕</button>
-    </div>
-    <div style="padding:12px 18px;border-bottom:1px solid var(--border);flex-shrink:0">
-      <input id="picker-search-input" type="text" placeholder="Search title or subtitle name…"
-        style="width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:6px;font-size:13px;outline:none"
-        oninput="window.onPickerSearchInput(this.value)">
-    </div>
-    <div class="picker-cols">
-      <span>Provider</span><span>Language</span><span>Release</span><span style="text-align:right">Downloads</span><span>Format</span>
-    </div>
-    <div id="picker-body" style="overflow-y:auto;max-height:55vh"></div>
-    <div id="picker-status" class="modal-status" style="display:none"></div>
-  </div>
-</div>
-<div id="nfo-modal" class="modal-overlay hidden">
-  <div class="modal">
-    <div class="modal-header">
-      <span id="nfo-modal-title">NFO</span>
-      <div class="modal-header-actions">
-        <button id="nfo-raw-toggle" class="nfo-raw-toggle hidden" onclick="window.app.toggleNfoRaw()">View raw XML</button>
-        <button class="modal-close" onclick="window.app.closeNfo()">✕</button>
-      </div>
-    </div>
-    <div id="nfo-body" class="nfo-body"></div>
-  </div>
-</div>
-<div id="preview-modal" class="modal-overlay hidden">
-  <div class="modal modal--preview">
-    <div class="modal-header">
-      <span id="preview-modal-title">Subtitle Preview</span>
-      <button class="modal-close" onclick="window.app.closeSubtitlePreview()">✕</button>
-    </div>
-    <pre id="preview-body" class="preview-body"></pre>
-  </div>
-</div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

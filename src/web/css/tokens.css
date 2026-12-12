@@ -1,0 +1,79 @@
+/* Atkinson Hyperlegible Next (Braille Institute, SIL OFL 1.1, see fonts/OFL.txt).
+   One variable file per subset covers weights 400–700. */
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('../fonts/atkinson-next-latin.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible Next';
+  src: url('../fonts/atkinson-next-latin-ext.woff2') format('woff2');
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Color: a cinema at screening time. */
+  --auditorium: #231A28;   /* page background */
+  --seat: #30253A;         /* raised surfaces: rows on hover, sheets, inputs */
+  --aisle: #4A3D53;        /* hairlines, borders */
+  --projector: #F1ECE4;    /* text, primary buttons */
+  --dim: #A99FAE;          /* secondary text */
+  --caption: #F2CF3B;      /* subtitle yellow: "has a subtitle", focus, hero */
+  --cue-miss: #FF8C7A;     /* errors and destructive actions only */
+  --edge: #000000;         /* the outline around subtitle text */
+
+  --seat-hover: color-mix(in srgb, var(--seat) 70%, var(--aisle));
+  --bar-off: color-mix(in srgb, var(--dim) 55%, transparent);   /* empty caption bar outline */
+  --scrim: color-mix(in srgb, var(--edge) 62%, transparent);
+
+  /* Type */
+  --font: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --fs-14: 0.875rem;
+  --fs-16: 1rem;
+  --fs-20: 1.25rem;
+  --fs-25: 1.5625rem;
+  --fs-hero: clamp(1.9375rem, 5vw, 3rem);
+  --lh-body: 1.5;
+  --lh-tight: 1.2;
+
+  /* Space (4px base) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* Shape and layout */
+  --radius: 8px;
+  --radius-sheet: 16px;
+  --content-max: 1100px;
+  --gutter: var(--s-5);
+  --topbar-h: 60px;
+  --tabbar-h: 64px;
+  --panel-w: 560px;
+  --tap: 44px;
+
+  /* Motion */
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --dur-sheet: 180ms;
+  --dur-fill: 200ms;
+  --dur-fast: 120ms;
+}
+
+@media (max-width: 719px) {
+  :root {
+    --gutter: var(--s-4);
+    --topbar-h: 52px;
+  }
+}

@@ -23,7 +23,7 @@ NULL := /dev/null
 VERSION ?= $(shell git describe --tags --always --dirty 2>$(NULL) || echo dev)
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
 
-.PHONY: all build run serve fmt vet lint test test-all retest clean help docker-build docker-run docker-clean
+.PHONY: all build run serve fmt vet lint test test-all test-web retest clean help demo docker-build docker-run docker-clean
 .DEFAULT_GOAL := help
 
 ## build   Run the full test suite then compile the binary for the current platform
@@ -58,6 +58,19 @@ test:
 test-all:
 	go test ./...
 
+## test-web Web UI unit tests (needs Node 20+; not part of build)
+test-web:
+	node --test test/web/
+
+## demo    Serve the UI against a generated fake library on port 9292 (DEMO_ARGS=--large for ~1,100 titles)
+DEMO_DIR ?= $(or $(TMPDIR),/tmp)/sf-demo
+demo:
+	sh dev/demo-library.sh "$(DEMO_DIR)/library" $(DEMO_ARGS)
+	rm -rf "$(DEMO_DIR)/data"
+	mkdir -p "$(DEMO_DIR)/data"
+	go build -o "$(DEMO_DIR)/sf" ./src
+	DB_PATH="$(DEMO_DIR)/data" "$(DEMO_DIR)/sf" --serve "$(DEMO_DIR)/library" --port 9292
+
 ## retest   Force a full re-run, bypassing the test cache
 retest:
 	go test -count=1 ./...
@@ -90,6 +103,8 @@ help:
 	@echo   lint     Run staticcheck
 	@echo   test     Fast tests (cached, skips fsnotify integration tests)
 	@echo   test-all Full test suite (cached)
+	@echo   test-web Web UI unit tests (Node 20+)
+	@echo   demo     Serve the UI on a fake library, port 9292  DEMO_ARGS=--large
 	@echo   retest   Force a full re-run, bypassing the cache
 	@echo   clean    Remove build artifacts
 	@echo   docker-build  Build docker image

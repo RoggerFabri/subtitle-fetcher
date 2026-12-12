@@ -1,27 +1,14 @@
+// Shared app state. Mutated by data.js, router.js, scan.js and fetching.js;
+// screens read it and re-render on events (events.js).
 export const state = {
-  mediaData: [],
-  providerOrder: [],
-  providerEnabled: {},
-  providerFields: {},
-  providerConfigured: {},
-  providerDefs: [],
-  isScanning: false,
-  expandedIds: new Set(),
-  expandedSeasonIds: new Set(),
-  pickerFileId: null,
-  pickerCandidates: [],
-  imdbSearchTimer: null,
-  imdbTargetMediaId: null,
-  workers: 5,
-  autoScanInterval: '0',
-  tmdbApiKey: '',
-  fileCache: new Map(),  // mediaId → apiFile[]
-  settingsDirty: false,
-  fetchingMediaIds: new Set(),    // mediaId — fetchMedia in progress
-  fetchingSeasonKeys: new Set(),  // "mediaId-season" — fetchSeason in progress
-  fetchingFileIds: new Set(),     // fileId — fetchFile in progress
-  autoScanActive: false,          // true while a poller-triggered scan is in progress
-  nfoArt: [],                     // artItem[] for the open NFO modal
-  nfoArtIndex: 0,                 // current carousel slide
-  nfoArtMediaId: null             // media id whose art the carousel serves
+  media: [],                 // apiMedia[] from /api/report, plus status: complete|partial|missing
+  filesById: new Map(),      // mediaId → apiFile[] (loaded on demand)
+  settings: null,            // raw GET /api/settings
+  health: null,              // raw GET /api/health
+  loaded: false,             // true once loadAll has finished (successfully or not)
+  loadError: null,           // message when the first load failed
+  route: { name: 'missing', params: {}, base: 'missing' },
+  scan: { running: false, current: 0, total: 0, source: '' },
+  busy: new Set(),           // busy keys, see fetching.js busyKey
+  justFilled: new Set(),     // media ids whose caption strip should animate once
 };

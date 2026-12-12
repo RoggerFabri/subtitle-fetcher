@@ -1,31 +1,115 @@
 import { state } from './state.js';
-import * as actions from './components/actions.js';
-import * as mediaList from './components/mediaList.js';
-import * as settings from './components/settings.js';
-import * as modals from './components/modals.js';
+import { on } from './events.js';
+import { startRouter } from './router.js';
+import { startActions, registerActions } from './actions.js';
+import { startStatus } from './status.js';
+import { loadAll, summarize } from './data.js';
+import { startAutoScanMonitor } from './scan.js';
+import { esc, fmt } from './utils.js';
+import './fetching.js'; // registers the shared fetch-* actions
+import * as missing from './screens/missing.js';
+import * as library from './screens/library.js';
+import * as settings from './screens/settings.js';
+import { openTitle, closeTitleView, isTitleOpen } from './screens/title.js';
 
-// Expose everything needed by inline HTML event handlers
-window.app = {
-  state,
-  ...actions,
-  ...mediaList,
-  ...settings,
-  ...modals
-};
+const SCREENS = { missing, library, settings };
+const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings' };
+const host = document.getElementById('screen');
 
-// Also expose showTab
-window.app.showTab = function(name) {
-  document.querySelectorAll('[id^="panel-"]').forEach(p => {
-    p.classList.toggle('hidden', p.id !== `panel-${name}`);
-  });
-  document.querySelectorAll('.tab').forEach(t => {
-    t.classList.toggle('active', t.id === `tab-${name}`);
-  });
-};
+let current = null;   // { name, key, module, root }
+let showingError = false;
+
+function screenKey(route) {
+  const name = route.name === 'title' ? route.base : route.name;
+  // Settings sections remount; a title opening over a screen does not.
+  const params = route.name === 'title' ? (current?.key.split('|')[1] ?? '{}') : JSON.stringify(route.params);
+  return { name, key: `${name}|${params}` };
+}
+
+function mountScreen(route) {
+  const { name, key } = screenKey(route);
+  if (current && current.key === key) return;
+  current?.module.unmount?.();
+  const root = document.createElement('section');
+  root.className = `screen screen-${name}`;
+  host.replaceChildren(root);
+  const module = SCREENS[name];
+  current = { name, key, module, root };
+  module.mount(root, route.name === 'title' ? {} : route.params);
+  document.title = `subtitle-fetcher: ${TITLES[name]}`;
+}
+
+function renderLoadError() {
+  current?.module.unmount?.();
+  current = null;
+  showingError = true;
+  host.innerHTML = `
+    <section class="screen screen-error">
+      <h1>Couldn't reach subtitle-fetcher</h1>
+      <p class="lead">${esc(state.loadError)}</p>
+      <p>Check that the server is running, then try again.</p>
+      <button type="button" class="button button--primary" data-action="app.retry">Try again</button>
+    </section>`;
+}
+
+function markNav() {
+  const base = state.route.base;
+  for (const a of document.querySelectorAll('[data-route]')) {
+    if (a.dataset.route === base) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
+function updateMissingCount() {
+  const el = document.querySelector('[data-missing-count]');
+  if (!el) return;
+  const n = summarize(state.media).missingFiles;
+  el.hidden = n === 0;
+  el.textContent = fmt(n);
+}
+
+function onRoute() {
+  markNav();
+  if (!showingError) mountScreen(state.route);
+  if (state.route.name === 'title') openTitle(state.route.params.id);
+  else if (isTitleOpen()) closeTitleView();
+}
+
+function onData() {
+  updateMissingCount();
+  if (state.loadError && state.media.length === 0) {
+    renderLoadError();
+    return;
+  }
+  if (showingError) {
+    showingError = false;
+    mountScreen(state.route);
+    return;
+  }
+  current?.module.update?.();
+}
+
+registerActions({
+  'app.retry': async (el) => {
+    el.disabled = true;
+    await loadAll();
+  },
+});
+
+// "/" jumps to the current screen's search field.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (t.closest?.('input, textarea, select, [contenteditable]') || document.querySelector('dialog[open]')) return;
+  const search = host.querySelector('[data-search]');
+  if (search) {
+    e.preventDefault();
+    search.focus();
+  }
+});
 
 // Defensive: this app ships no service worker. Unregister any stale one left on
-// this origin by a previous project (a common cause of `GET /sw.js 404` noise
-// and of a stale SW intercepting/caching requests) and drop its caches.
+// this origin by a previous project and drop its caches.
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations()
     .then(regs => regs.forEach(r => r.unregister()))
@@ -69,147 +153,10 @@ if ('serviceWorker' in navigator) {
   connect();
 })();
 
-const FILTER_KEY = 'sf-filters';
-
-function saveFilterState() {
-  const filters = {};
-  document.querySelectorAll('.pills[data-filter]').forEach(group => {
-    filters[group.dataset.filter] = group.querySelector('.pill.active')?.dataset.value || '';
-  });
-  filters.search = document.getElementById('search')?.value || '';
-  localStorage.setItem(FILTER_KEY, JSON.stringify(filters));
-}
-
-function restoreFilterState() {
-  let saved;
-  try { saved = JSON.parse(localStorage.getItem(FILTER_KEY)); } catch { return; }
-  if (!saved) return;
-
-  if (saved.search) {
-    const searchEl = document.getElementById('search');
-    const searchClear = document.getElementById('search-clear');
-    if (searchEl) searchEl.value = saved.search;
-    if (searchClear) searchClear.classList.toggle('hidden', !saved.search);
-  }
-
-  document.querySelectorAll('.pills[data-filter]').forEach(group => {
-    const val = saved[group.dataset.filter];
-    if (val == null) return;
-    const target = group.querySelector(`.pill[data-value="${val}"]`);
-    if (target) {
-      group.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
-      target.classList.add('active');
-    }
-  });
-}
-
-// Initialize event listeners
-document.addEventListener('DOMContentLoaded', () => {
-  document.getElementById('btn-scan')?.addEventListener('click', () => typeof window.app.triggerScan === 'function' && window.app.triggerScan());
-  document.getElementById('btn-auto-imdb')?.addEventListener('click', () => window.app.autoIMDB());
-  document.getElementById('backfill-nfo-btn')?.addEventListener('click', () => window.app.backfillAllNfo());
-  document.getElementById('btn-mark-seen')?.addEventListener('click', () => window.app.markAllSeen());
-  document.getElementById('header-new-badge')?.addEventListener('click', () => window.app.showNewOnly());
-
-  // Recently Added collapse toggle (state persisted so it stays how the user left it).
-  const raToggle = document.getElementById('recently-added-toggle');
-  const raBody = document.getElementById('recently-added-body');
-  const raChevron = document.getElementById('recently-added-chevron');
-  const applyRaCollapsed = (collapsed) => {
-    raBody?.classList.toggle('collapsed', collapsed);
-    if (raChevron) raChevron.textContent = collapsed ? '▸' : '▾';
-  };
-  applyRaCollapsed(localStorage.getItem('sf-recent-collapsed') === '1');
-  raToggle?.addEventListener('click', () => {
-    const collapsed = !raBody?.classList.contains('collapsed');
-    applyRaCollapsed(collapsed);
-    localStorage.setItem('sf-recent-collapsed', collapsed ? '1' : '0');
-  });
-  document.getElementById('btn-settings-gear')?.addEventListener('click', () => window.app.showTab('settings'));
-  document.getElementById('tab-library')?.addEventListener('click', () => window.app.showTab('library'));
-  document.getElementById('tab-settings')?.addEventListener('click', () => window.app.showTab('settings'));
-
-  restoreFilterState();
-
-  const searchEl = document.getElementById('search');
-  const searchClear = document.getElementById('search-clear');
-  searchEl?.addEventListener('input', () => {
-    searchClear?.classList.toggle('hidden', !searchEl.value);
-    saveFilterState();
-    window.app.renderList();
-  });
-  searchEl?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); window.app.refreshData(); }
-  });
-  searchClear?.addEventListener('click', () => {
-    searchEl.value = '';
-    searchClear.classList.add('hidden');
-    saveFilterState();
-    window.app.renderList();
-    searchEl.focus();
-  });
-
-  document.querySelectorAll('.pills').forEach(group => {
-    group.addEventListener('click', e => {
-      const pill = e.target.closest('.pill');
-      if (!pill) return;
-      group.querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
-      pill.classList.add('active');
-      saveFilterState();
-      window.app.renderList();
-    });
-  });
-  document.querySelector('.save-all-btn')?.addEventListener('click', () => window.app.saveAllProviders());
-  document.getElementById('btn-export')?.addEventListener('click', () => window.app.exportSettings());
-  document.getElementById('import-file-input')?.addEventListener('change', e => {
-    if (e.target.files[0]) window.app.importSettings(e.target.files[0]);
-    e.target.value = '';
-  });
-
-  // Set initial view state
-  window.app.showTab('library');
-
-  // Initial data load
-  window.app.refreshData();
-
-  // Background monitor for poller-triggered scans
-  window.app.startAutoScanMonitor();
-});
-
-document.getElementById('picker-modal')?.addEventListener('click', e => {
-  if (e.target === e.currentTarget) window.app.closePicker();
-});
-document.getElementById('imdb-modal')?.addEventListener('click', e => {
-  if (e.target === e.currentTarget) window.app.closeImdbPicker();
-});
-document.getElementById('preview-modal')?.addEventListener('click', e => {
-  if (e.target === e.currentTarget) window.app.closeSubtitlePreview();
-});
-document.getElementById('nfo-modal')?.addEventListener('click', e => {
-  if (e.target === e.currentTarget) window.app.closeNfo();
-});
-
-document.addEventListener('keydown', function(e) {
-  if (e.key === 'Escape') {
-    window.app.closePicker();
-    window.app.closeImdbPicker();
-    window.app.closeSubtitlePreview();
-    window.app.closeNfo();
-  }
-  window.app.handlePickerKey(e);
-  window.app.handleImdbKey(e);
-  window.app.handleNfoKey(e);
-  const modalOpen = !document.getElementById('picker-modal')?.classList.contains('hidden') ||
-                    !document.getElementById('imdb-modal')?.classList.contains('hidden');
-  if (e.key === '/' && !modalOpen && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-    e.preventDefault();
-    document.getElementById('search')?.focus();
-  }
-});
-
-// Since index.html has some window.something calls (e.g. window.onImdbSearchInput, window.closeImdbPicker)
-// Let's bind them explicitly to window to prevent breaking existing HTML without changing it.
-window.closeImdbPicker = window.app.closeImdbPicker;
-window.onImdbSearchInput = window.app.onImdbSearchInput;
-window.closePicker = window.app.closePicker;
-window.onPickerSearchInput = window.app.onPickerSearchInput;
+startActions();
+startStatus();
+on('route', onRoute);
+on('data', onData);
+startRouter();
+loadAll();
+startAutoScanMonitor();

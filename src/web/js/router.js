@@ -1,0 +1,68 @@
+import { state } from './state.js';
+import { emit } from './events.js';
+
+const SETTINGS_SECTIONS = ['providers', 'library', 'backup'];
+const HOME = { name: 'missing', params: {} };
+
+export function parseHash(hash) {
+  const parts = String(hash || '').replace(/^#\/?/, '').split('/').filter(Boolean);
+  switch (parts[0]) {
+    case 'library':
+      return { name: 'library', params: {} };
+    case 'settings': {
+      const section = SETTINGS_SECTIONS.includes(parts[1]) ? parts[1] : 'providers';
+      return { name: 'settings', params: { section } };
+    }
+    case 'title': {
+      const id = /^\d+$/.test(parts[1] || '') ? Number(parts[1]) : NaN;
+      return Number.isFinite(id) ? { name: 'title', params: { id } } : { ...HOME, params: {} };
+    }
+    default:
+      return { ...HOME, params: {} };
+  }
+}
+
+// A title opens over the screen it came from, so the route remembers that
+// screen as `base`; the base stays mounted (and scrolled) underneath.
+export function nextRoute(prev, parsed) {
+  if (parsed.name === 'title') {
+    return { ...parsed, base: prev ? prev.base : 'missing' };
+  }
+  return { ...parsed, base: parsed.name };
+}
+
+function apply() {
+  state.route = nextRoute(state.route, parseHash(location.hash));
+  emit('route', state.route);
+}
+
+// In-app navigation pushes entries tagged { sf: true }: an entry with that tag
+// always has an in-app entry before it, which is what closeTitle relies on.
+export function startRouter() {
+  window.addEventListener('popstate', apply);
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href^="#/"]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || a.target) return;
+    e.preventDefault();
+    navigate(a.getAttribute('href'));
+  });
+  apply();
+}
+
+export function navigate(hash) {
+  if (location.hash === hash) return;
+  history.pushState({ sf: true }, '', hash);
+  apply();
+}
+
+// Closing a title goes back when the title was opened in-app, so the phone back
+// button and the close button agree; a deep link replaces itself with the base.
+export function closeTitle() {
+  if (state.route.name !== 'title') return;
+  if (history.state?.sf) {
+    history.back();
+  } else {
+    history.replaceState(null, '', `#/${state.route.base}`);
+    apply();
+  }
+}
