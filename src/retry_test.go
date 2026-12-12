@@ -2,12 +2,16 @@ package main
 
 import (
 	"database/sql"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // The retry queue (docs/superpowers/specs/2026-12-12-retry-queue-design.md):
@@ -99,5 +103,59 @@ func TestDeleteSubtitleRearms(t *testing.T) {
 	var hasSub int
 	if err := s.db.QueryRow(`SELECT has_subtitle FROM files WHERE id=?`, id).Scan(&hasSub); err != nil || hasSub != 0 {
 		t.Fatalf("has_subtitle after delete = %v (err %v), want 0", hasSub, err)
+	}
+}
+
+func TestFailedFetchRecordsAttempt(t *testing.T) {
+	s := newTestServer(t)
+	mid := insertTestMedia(t, s, "Peppa Pig (2004)", "series")
+	vid := "/media/Peppa Pig/Peppa Pig S04E28.mkv"
+	insertTestFile(t, s, mid, vid, false)
+	setSetting(s.db, settingProviderOrder, "subdl")
+	setSetting(s.db, settingSubDLApiKey, "k")
+
+	var mode int32 // 500 at first, then 200-empty
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.LoadInt32(&mode) == 0 {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"status":true,"results":[]}`)
+	}))
+	defer srv.Close()
+	// Pre-seeded cache instance (Task 3): the cooldown lives on it across runs.
+	s.subdlProv = &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+
+	fid := onlyFileID(t, s)
+	media := apiMedia{ID: mid, Name: "Peppa Pig", Type: "series", ImdbID: "0426769"}
+
+	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media)
+
+	attempts, last, outcome := fileRow(t, s.db, fid)
+	if attempts != 1 {
+		t.Fatalf("sub_attempts = %d, want 1", attempts)
+	}
+	if outcome != "error" {
+		t.Fatalf("sub_last_outcome = %q, want error", outcome)
+	}
+	ts, err := time.Parse(time.RFC3339, last)
+	if err != nil || !strings.HasSuffix(last, "Z") {
+		t.Fatalf("sub_last_attempt = %q (parse err %v), want RFC3339 UTC (Z)", last, err)
+	}
+	if ts.Location() != time.UTC {
+		t.Fatalf("sub_last_attempt parsed as %v, want UTC", ts.Location())
+	}
+
+	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media)
+	if attempts, _, _ = fileRow(t, s.db, fid); attempts != 2 {
+		t.Fatalf("sub_attempts after second failure = %d, want 2", attempts)
+	}
+
+	atomic.StoreInt32(&mode, 1)
+	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media)
+	attempts, _, outcome = fileRow(t, s.db, fid)
+	if attempts != 3 || outcome != "none" {
+		t.Fatalf("after 200-empty: attempts=%d outcome=%q, want 3/none", attempts, outcome)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"time"
 )
 
 func (s *server) fetchFilesFromDB(query string, args ...any) ([]apiFile, error) {
@@ -98,7 +99,7 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[str
 			defer func() { <-sem }()
 
 			var printMu sync.Mutex
-			success, _ := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu) // outcome recorded in Task 4 of the retry-queue plan
+			success, outcome := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu)
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -111,6 +112,11 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[str
 				s.db.Exec(`UPDATE files SET has_subtitle=1, subtitle_name=? WHERE id=?`, subName, file.ID)
 			} else {
 				failed++
+				// Retry-queue bookkeeping: the auto-sweep re-queues files with
+				// has_subtitle=0, so the per-file attempt state drives backoff
+				// and the cooldown; a manual delete resets it (handleDeleteSubtitle).
+				s.db.Exec(`UPDATE files SET sub_attempts=sub_attempts+1, sub_last_attempt=?, sub_last_outcome=? WHERE id=?`,
+					time.Now().UTC().Format(time.RFC3339), outcome, file.ID)
 			}
 		}(f)
 	}
