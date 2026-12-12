@@ -15,7 +15,7 @@ import { confirmDialog } from '../components/dialog.js';
 import { apiTestProvider } from '../api.js';
 import { toast, setBusy, fmt } from '../utils.js';
 import { setupSteps } from './setup.js';
-import { createQueue } from '../queue.js';
+import { createQueue, queueStatusText } from '../queue.js';
 import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
 import { createLazyGrid } from './views/lazyGrid.js';
 import { postersHTML, hydratePosters } from './views/posters.js';
@@ -33,7 +33,7 @@ let queue = null;      // the running fetch-all queue, if any
 let running = false;
 let pending = false;   // a fetch-all is at the confirm/quota stage
 let stopping = false;  // Stop was pressed; in-flight titles finish
-let progress = { done: 0, total: 0 };
+let progress = { done: 0, total: 0, downloaded: 0 };
 const grid = createLazyGrid();    // lazy-reveal bookkeeping for the card views
 
 function readType() {
@@ -72,7 +72,7 @@ function renderQueueStatus() {
     return;
   }
   setStatus('queue', {
-    text: `Fetching ${fmt(progress.done)} of ${fmt(progress.total)} titles`,
+    text: queueStatusText(progress.done, progress.total, progress.downloaded),
     progress: progress.total ? progress.done / progress.total : 0,
     actionLabel: 'Stop',
     action: () => { stopping = true; queue?.stop(); renderQueueStatus(); },
@@ -141,13 +141,13 @@ async function fetchAll() {
 
   running = true;
   stopping = false;
-  progress = { done: 0, total: ids.length };
+  progress = { done: 0, total: ids.length, downloaded: 0 };
   renderQueueStatus();
   queue = createQueue({
     ids,
     run: (id) => fetchTitle(id, { quiet: true }),
     onProgress: (p) => {
-      progress = { done: p.done, total: p.total };
+      progress = { done: p.done, total: p.total, downloaded: p.downloaded };
       renderQueueStatus();
       update();
     },

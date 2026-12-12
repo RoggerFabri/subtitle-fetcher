@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createQueue } from '../../src/web/js/queue.js';
+import { createQueue, queueStatusText } from '../../src/web/js/queue.js';
 
 const tick = () => new Promise(r => setTimeout(r, 5));
 
@@ -108,4 +108,41 @@ test('onProgress fires after each completion', async () => {
   assert.deepEqual(seen.map(p => p.done), [1, 2]);
   assert.equal(seen[0].total, 2);
   assert.equal(seen[1].downloaded, 2);
+});
+
+test('progress carries doneIds and activeIds', async () => {
+  const ids = [1, 2, 3, 4];
+  const payloads = [];
+  const q = createQueue({
+    ids,
+    concurrency: 2,
+    run: async () => { await tick(); return { downloaded: 1 }; },
+    onProgress: (p) => payloads.push({ ...p }),
+  });
+  await q.start();
+
+  assert.ok(payloads.length >= 4, 'one payload per completion');
+  for (const p of payloads) {
+    for (const id of p.activeIds) assert.ok(ids.includes(id), 'activeIds only from ids');
+    for (const id of p.doneIds) assert.ok(ids.includes(id), 'doneIds only from ids');
+    assert.ok(p.activeIds.length <= 2, 'never more than concurrency in flight');
+    const done = new Set(p.doneIds);
+    for (const id of p.activeIds) assert.ok(!done.has(id), 'done and active never overlap');
+  }
+  // doneIds grows by exactly one per event.
+  let prev = 0;
+  for (const p of payloads) {
+    assert.equal(p.doneIds.length, prev + 1, 'doneIds grows by one each event');
+    assert.equal(p.doneIds.length, p.done);
+    prev = p.doneIds.length;
+  }
+  const last = payloads.at(-1);
+  assert.equal(last.doneIds.length, 4);
+  assert.deepEqual(last.activeIds, [], 'nothing in flight at the end');
+});
+
+test('queueStatusText pins the status line wording', () => {
+  assert.equal(queueStatusText(3, 10, 7), 'Fetching 3 of 10 titles · 7 subtitles so far');
+  assert.equal(queueStatusText(10, 10, 0), 'Fetching 10 of 10 titles');
+  assert.equal(queueStatusText(0, 4, 0), 'Fetching 0 of 4 titles');
 });
