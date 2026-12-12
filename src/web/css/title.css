@@ -151,9 +151,12 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   .tv-art-bar { display: none; }
   .tv-art-dots { display: flex; gap: var(--s-2); }
   .tv-art-dot {
+    position: relative;
     width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%;
     background: var(--aisle); cursor: pointer;
   }
+  /* Transparent hit halo: >= 24px tap area around the 8px visual dot. */
+  .tv-art-dot::before { content: ""; position: absolute; inset: -8px; }
   .tv-art-dot.is-active { background: var(--caption); }
 }
 
