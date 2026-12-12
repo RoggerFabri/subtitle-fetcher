@@ -14,10 +14,10 @@ const KEY = 'sf.library.filters';
 // awkward name characters, one title with no last_added.
 function sampleMedia() {
   return [
-    { id: 1, name: 'Alpha', type: 'movie', imdb_id: 'tt1', has_nfo: true, total_count: 1, subtitles_count: 1, is_new: false, new_episodes: 0, last_added: 100 },
-    { id: 2, name: 'Beta & "Gamma" <Co>', type: 'series', imdb_id: '', has_nfo: false, total_count: 10, subtitles_count: 4, is_new: true, new_episodes: 0, last_added: 300 },
-    { id: 3, name: 'alpha 2', type: 'movie', imdb_id: '', has_nfo: false, total_count: 5, subtitles_count: 0, is_new: false, new_episodes: 3, last_added: 200 },
-    { id: 4, name: 'Empty Shell', type: 'movie', imdb_id: '', has_nfo: false, total_count: 0, subtitles_count: 0, is_new: false, new_episodes: 0, last_added: 400 },
+    { id: 1, name: 'Alpha', type: 'movie', imdb_id: 'tt1', has_nfo: true, total_count: 1, subtitles_count: 1, is_new: false, new_episodes: 0, last_added: '2024-03-01T00:00:00Z' },
+    { id: 2, name: 'Beta & "Gamma" <Co>', type: 'series', imdb_id: '', has_nfo: false, total_count: 10, subtitles_count: 4, is_new: true, new_episodes: 0, last_added: '2026-12-12T10:48:00Z' },
+    { id: 3, name: 'alpha 2', type: 'movie', imdb_id: '', has_nfo: false, total_count: 5, subtitles_count: 0, is_new: false, new_episodes: 3, last_added: '2025-06-15T08:30:00Z' },
+    { id: 4, name: 'Empty Shell', type: 'movie', imdb_id: '', has_nfo: false, total_count: 0, subtitles_count: 0, is_new: false, new_episodes: 0, last_added: '2027-01-01T00:00:00Z' },
     { id: 5, name: 'Zulu', type: 'series', imdb_id: 'tt5', has_nfo: true, total_count: 2, subtitles_count: 2, is_new: false, new_episodes: 0, last_added: null },
   ];
 }
@@ -80,11 +80,20 @@ test('sort recent is last_added desc with empty last', () => {
   assert.deepEqual(ids(out), [2, 3, 1, 5]);
 });
 
-test('sort recent keeps input order on equal last_added', () => {
-  const a = { ...sampleMedia()[0], id: 11, last_added: 100 };
-  const b = { ...sampleMedia()[0], id: 12, name: 'Beta', last_added: 100 };
-  const out = applyFilters([b, a], { ...defaultFilters(), sort: 'recent' });
-  assert.deepEqual(ids(out), [12, 11]);
+test('sort recent tiebreaks equal dates by name', () => {
+  const stamp = '2026-01-01T00:00:00Z';
+  const zeta = { ...sampleMedia()[0], id: 21, name: 'Zeta', last_added: stamp };
+  const alpha = { ...sampleMedia()[0], id: 22, name: 'Alpha', last_added: stamp };
+  const out = applyFilters([zeta, alpha], { ...defaultFilters(), sort: 'recent' });
+  assert.deepEqual(out.map(m => m.name), ['Alpha', 'Zeta']);
+});
+
+test('sort recent mixes empty and non-empty last_added', () => {
+  const dated = { ...sampleMedia()[0], id: 31, name: 'Dated', last_added: '2020-01-01T00:00:00Z' };
+  const undated = { ...sampleMedia()[0], id: 32, name: 'Undated', last_added: null };
+  const newer = { ...sampleMedia()[0], id: 33, name: 'Newer', last_added: '2026-06-01T00:00:00Z' };
+  const out = applyFilters([undated, dated, newer], { ...defaultFilters(), sort: 'recent' });
+  assert.deepEqual(ids(out), [33, 31, 32]);
 });
 
 test('sort coverage is ratio asc then name', () => {
@@ -95,8 +104,18 @@ test('sort coverage is ratio asc then name', () => {
 
 test('sort new puts new content first, then recent, then name', () => {
   const out = applyFilters(sampleMedia(), { ...defaultFilters(), sort: 'new' });
-  // New: 2 and 3 (input order), then 1 (last_added 100), then 5 (no last_added).
+  // New first (2 newest, then 3), then 1, then 5 (no last_added).
   assert.deepEqual(ids(out), [2, 3, 1, 5]);
+});
+
+test('sort new tiebreaks equal dates by name within each group', () => {
+  const stamp = '2026-01-01T00:00:00Z';
+  const oldNew = { ...sampleMedia()[0], id: 41, name: 'Zeta', is_new: true, last_added: stamp };
+  const oldOld = { ...sampleMedia()[0], id: 42, name: 'Alpha', is_new: true, last_added: stamp };
+  const plainNew = { ...sampleMedia()[0], id: 43, name: 'Mid', is_new: true, last_added: '2025-01-01T00:00:00Z' };
+  const out = applyFilters([oldNew, oldOld, plainNew], { ...defaultFilters(), sort: 'new' });
+  // All new: 2026 dates first (tied, so Alpha before Zeta), then the 2025 one.
+  assert.deepEqual(out.map(m => m.name), ['Alpha', 'Zeta', 'Mid']);
 });
 
 test('applyFilters does not mutate its input', () => {

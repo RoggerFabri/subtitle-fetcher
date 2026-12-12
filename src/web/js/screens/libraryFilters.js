@@ -46,7 +46,18 @@ export function saveFilters(storage, filters) {
 
 const isNew = (m) => Boolean(m.is_new) || (m.new_episodes || 0) > 0;
 const coverageOf = (m) => (m.subtitles_count || 0) / (m.total_count || 1);
-const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''), undefined, { sensitivity: 'base' });
+const collator = new Intl.Collator('en', { sensitivity: 'base' });
+const byName = (a, b) => collator.compare(String(a.name || ''), String(b.name || ''));
+
+// last_added is an RFC3339 Zulu string ('2026-12-12T10:48:00Z'): fixed format,
+// so lexical order is chronological. Newest first, empty values last.
+const byRecent = (a, b) => {
+  if (!a.last_added && !b.last_added) return 0;
+  if (!a.last_added) return 1;
+  if (!b.last_added) return -1;
+  if (a.last_added === b.last_added) return 0;
+  return a.last_added < b.last_added ? 1 : -1;
+};
 
 export function applyFilters(media, f) {
   const q = (f.q || '').trim().toLowerCase();
@@ -64,24 +75,16 @@ export function applyFilters(media, f) {
     return true;
   });
   switch (f.sort) {
-    case 'recent': {
-      // Newest first; titles without a last_added sink to the bottom.
-      out.sort((a, b) => {
-        if (!a.last_added && !b.last_added) return 0;
-        if (!a.last_added) return 1;
-        if (!b.last_added) return -1;
-        return b.last_added - a.last_added;
-      });
+    case 'recent':
+      out.sort((a, b) => byRecent(a, b) || byName(a, b));
       break;
-    }
     case 'coverage':
       out.sort((a, b) => coverageOf(a) - coverageOf(b) || byName(a, b));
       break;
     case 'new':
       out.sort((a, b) => {
         if (isNew(a) !== isNew(b)) return isNew(a) ? -1 : 1;
-        if (a.last_added && b.last_added && a.last_added !== b.last_added) return b.last_added - a.last_added;
-        return byName(a, b);
+        return byRecent(a, b) || byName(a, b);
       });
       break;
     case 'name':

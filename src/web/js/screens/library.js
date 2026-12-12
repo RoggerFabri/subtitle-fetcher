@@ -171,9 +171,9 @@ function buildShell() {
   const onInput = debounce(() => refresh(), 120);
   searchInput.addEventListener('input', () => {
     filters.q = searchInput.value;
-    save();
     updateClear();
     onInput();
+    try { save(); } catch { /* storage blocked: the list still updates */ }
   });
   root.addEventListener('click', (event) => {
     const chip = event.target.closest('.lib-chip');
@@ -182,6 +182,7 @@ function buildShell() {
     filters[key] = key === 'newOnly' ? false : defaultFilters()[key];
     save();
     refresh();
+    root.querySelector('[data-action="library.open-filters"]')?.focus();
   });
   clearButton.addEventListener('click', () => {
     filters.q = '';
@@ -211,12 +212,13 @@ function refresh() {
   badge.hidden = count === 0;
   badge.textContent = fmt(count);
   updateClear();
-  setBusy(root.querySelector('[data-action="library.scan"]'), isScanning());
+  updateScanButtons();
   applyBusy(root);
 }
 
-function updateScanButton() {
-  if (built) setBusy(root.querySelector('[data-action="library.scan"]'), isScanning());
+function updateScanButtons() {
+  if (!built) return;
+  for (const el of root.querySelectorAll('[data-action="library.scan"]')) setBusy(el, isScanning());
 }
 
 // ---------- Lifecycle ----------
@@ -232,7 +234,7 @@ export function mount(el) {
   }
   offs = [
     on('busy', () => applyBusy(root)),
-    on('scan', updateScanButton),
+    on('scan', updateScanButtons),
   ];
   render();
 }
@@ -265,13 +267,16 @@ registerActions({
   'library.open-filters': () => openSheet(),
   'library.sheet-close': () => closeDialog(dialog),
   'library.sheet-reset': () => {
-    draft = defaultFilters();
+    // Reset keeps the search text: the sheet has no field for it.
+    draft = { ...defaultFilters(), q: filters.q };
     dialog.innerHTML = sheetHTML(draft);
+    dialog.querySelector('input[name="sf-type"]')?.focus();
   },
   'library.sheet-apply': () => {
     filters = { ...draft };
     save();
     closeDialog(dialog);
+    if (searchInput) searchInput.value = filters.q;
     refresh();
   },
   'library.reset-filters': () => {
@@ -279,6 +284,7 @@ registerActions({
     searchInput.value = '';
     save();
     refresh();
+    root.querySelector('[data-action="library.open-filters"]')?.focus();
   },
   'library.show-new': () => {
     filters.newOnly = true;
@@ -294,6 +300,8 @@ registerActions({
       toast('Marked everything as seen');
     } catch (err) {
       toast(`Couldn't mark titles as seen. ${err?.message || 'Check that the server is running.'}`, { type: 'error' });
+    } finally {
+      setBusy(el, false);
     }
   },
 });

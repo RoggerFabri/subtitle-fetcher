@@ -31,7 +31,12 @@
   position: absolute; left: var(--s-3); top: 50%; translate: 0 -50%;
   color: var(--dim); pointer-events: none;
 }
-.screen-library .lib-search .input { padding-left: 40px; padding-right: 44px; }
+.screen-library .lib-search .input {
+  padding-left: 40px; padding-right: 44px;
+  /* The custom clear button replaces the native one. */
+  appearance: none; -webkit-appearance: none;
+}
+.screen-library .lib-search .input::-webkit-search-cancel-button { display: none; }
 .screen-library .lib-search-clear {
   position: absolute; right: var(--s-1); top: 50%; translate: 0 -50%;
   width: 36px; height: 36px;
@@ -89,4 +94,10 @@
 @media (max-width: 719px) {
   #filters-dialog .lib-option { min-height: var(--tap); }
   .screen-library .lib-tools .button { padding: 0 var(--s-3); }
+  .screen-library .lib-chip { min-height: var(--tap); padding-right: var(--s-3); }
+  .screen-library .lib-search-clear { width: var(--tap); height: var(--tap); }
+  /* Banner: text on top, the two buttons on a row below. */
+  .screen-library .lib-new { flex-direction: column; align-items: stretch; }
+  .screen-library .lib-new-actions { width: 100%; }
+  .screen-library .lib-new-actions .button { flex: 1; }
 }
