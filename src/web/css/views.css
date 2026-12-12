@@ -22,7 +22,8 @@
 
 /* Loading shimmer: a light band sweeps the art slot while the poster is
    still on its way. Gated to cards whose art actually started loading
-   (.is-loading, set by kit.observeLazy when img.src is assigned) and
+   (.is-loading, set by kit.startArt when img.src is assigned — from the
+   reveal observer or, at first paint, from a hydrator's pumpArt) and
    removed on reveal (.is-in), so cached art and fallback tiles never
    shimmer. */
 .view-card-media::after {
