@@ -145,6 +145,17 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
 .tv-art-bar { display: flex; align-items: center; gap: var(--s-2); }
 .tv-art-prev svg { transform: scaleX(-1); }
 .tv-art-cap { color: var(--dim); font-size: var(--fs-14); }
+/* Dots are the touch paging; the chevron bar is the pointer one. */
+.tv-art-dots { display: none; }
+@media (max-width: 719px) {
+  .tv-art-bar { display: none; }
+  .tv-art-dots { display: flex; gap: var(--s-2); }
+  .tv-art-dot {
+    width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%;
+    background: var(--aisle); cursor: pointer;
+  }
+  .tv-art-dot.is-active { background: var(--caption); }
+}
 
 .tv-tagline { color: var(--dim); }
 .tv-genres { color: var(--dim); font-size: var(--fs-14); }

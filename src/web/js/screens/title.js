@@ -35,6 +35,7 @@ let seasonsSeeded = false;
 let nfo = { status: 'idle', data: null, error: '' };  // idle | loading | ready | error
 let artIndex = 0;
 let backfilling = false;
+let artTouchOff = null;     // removes the current frame's swipe listeners
 
 // Esc or a backdrop click closes the sheet natively; keep the route in step so
 // the same title can be reopened and back doesn't close something else.
@@ -152,6 +153,35 @@ function wire(el) {
   for (const img of el.querySelectorAll('.tv-art-img')) {
     img.addEventListener('error', () => img.classList.add('is-broken'), { once: true });
   }
+  bindArtSwipe(el);
+}
+
+// Swipe on the frame pages the art through the same title.art step as the
+// chevrons. One frame is live at a time; the old listener goes before the
+// new one binds, and every remover lands in offs so closing the view drops it.
+function bindArtSwipe(el) {
+  if (artTouchOff) { artTouchOff(); artTouchOff = null; }
+  const frame = el.querySelector('.tv-art-frame');
+  if (!frame) return;
+  let sx = 0, sy = 0;
+  const start = (e) => {
+    const t = e.touches[0];
+    if (t) { sx = t.clientX; sy = t.clientY; }
+  };
+  const end = (e) => {
+    const t = e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - sx;
+    const dy = t.clientY - sy;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) artStep(dx < 0 ? 1 : -1);
+  };
+  frame.addEventListener('touchstart', start, { passive: true });
+  frame.addEventListener('touchend', end, { passive: true });
+  artTouchOff = () => {
+    frame.removeEventListener('touchstart', start);
+    frame.removeEventListener('touchend', end);
+  };
+  offs.push(artTouchOff);
 }
 
 // A re-render replaces the buttons; remember which one had focus by its
@@ -160,7 +190,7 @@ function focusSelector(el) {
   const a = document.activeElement;
   if (!a || !el.contains(a) || !a.dataset?.action) return '';
   let sel = `[data-action="${CSS.escape(a.dataset.action)}"]`;
-  for (const k of ['id', 'file', 'season', 'step']) {
+  for (const k of ['id', 'file', 'season', 'step', 'index']) {
     if (a.dataset[k] !== undefined) sel += `[data-${k}="${CSS.escape(a.dataset[k])}"]`;
   }
   return sel;
@@ -230,11 +260,10 @@ function onBusy() {
   if (openId !== null) applyBusy(hostEl());
 }
 
-function artStep(step) {
+// Replace the figure in place and rebind what innerHTML can't carry; the
+// chevrons, dots and swipe all page through this one path.
+function rerenderArt(el) {
   const art = nfo.data?.art || [];
-  if (art.length < 2) return;
-  artIndex = (artIndex + step + art.length) % art.length;
-  const el = hostEl();
   const figure = el?.querySelector('.tv-art');
   if (!figure) return render();
   const focus = focusSelector(figure);
@@ -243,7 +272,22 @@ function artStep(step) {
   for (const img of fresh.querySelectorAll('.tv-art-img')) {
     img.addEventListener('error', () => img.classList.add('is-broken'), { once: true });
   }
+  bindArtSwipe(fresh);
   restoreFocus(fresh, focus);
+}
+
+function artStep(step) {
+  const art = nfo.data?.art || [];
+  if (art.length < 2) return;
+  artIndex = (artIndex + step + art.length) % art.length;
+  rerenderArt(hostEl());
+}
+
+function artGo(index) {
+  const art = nfo.data?.art || [];
+  if (index < 0 || index >= art.length) return;
+  artIndex = index;
+  rerenderArt(hostEl());
 }
 
 async function backfill(el) {
@@ -303,6 +347,7 @@ export function openTitle(id) {
     artIndex = 0;
     nfo = { status: 'idle', data: null, error: '' };
     backfilling = false;
+    artTouchOff = null;
     for (const off of offs) off();
     offs = [on('data', onData), on('files', onFiles), on('busy', onBusy)];
   }
@@ -341,6 +386,7 @@ export function closeTitleView() {
   nfo = { status: 'idle', data: null, error: '' };
   artIndex = 0;
   backfilling = false;
+  artTouchOff = null;
   document.removeEventListener('keydown', onEsc);
   closeDialog(document.getElementById('title-sheet'));
   document.getElementById('title-panel').hidden = true;
@@ -358,6 +404,7 @@ registerActions({
   'title.delete': (el) => deleteSubtitle(el),
   'title.imdb': (el) => openImdbPicker(Number(el.dataset.id)),
   'title.art': (el) => artStep(Number(el.dataset.step)),
+  'title.art-go': (el) => artGo(Number(el.dataset.index)),
   'title.backfill': (el) => backfill(el),
   'title.nfo-retry': (el) => loadNfo(Number(el.dataset.id)),
 });

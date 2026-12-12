@@ -33,9 +33,14 @@ export function artHTML(id, art, index) {
          <button type="button" class="icon-button tv-art-next" data-action="title.art" data-step="1" aria-label="Next image">${icon('chevron')}</button>
        </div>`
     : '';
+  // Dots stay in the DOM next to the bar; CSS shows one set per layout.
+  const dots = art.length > 1
+    ? `<div class="tv-art-dots">${art.map((_, n) =>
+        `<button type="button" class="tv-art-dot${n === i ? ' is-active' : ''}" data-action="title.art-go" data-index="${n}" aria-label="Image ${n + 1}"${n === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`
+    : '';
   return `<figure class="tv-art">
     <div class="tv-art-frame"><img class="tv-art-img" src="${src}" alt="${esc(item.label)}" loading="lazy"></div>
-    ${nav}
+    ${nav}${dots}
   </figure>`;
 }
 
