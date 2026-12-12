@@ -52,9 +52,10 @@ export function fallbackTile(name) {
   return `<div class="view-card-tile" style="--tile-hue:${hue}" aria-hidden="true">${esc(initials)}</div>`;
 }
 
-// One observer for a rendered view: each img[data-src] reveals when it
-// scrolls into sight. Returns the disconnect the screen calls on re-render,
-// so a view switch never leaks observers or reveals stale cards.
+// One observer for a rendered view: each img[data-src] starts loading when it
+// scrolls into sight, and reveals once the image has actually arrived (warm
+// cache reveals immediately). Returns the disconnect the screen calls on
+// re-render, so a view switch never leaks observers or reveals stale cards.
 export function observeLazy(root) {
   const observer = new IntersectionObserver((entries) => {
     for (const entry of entries) {
@@ -65,7 +66,12 @@ export function observeLazy(root) {
       img.src = src;
       delete img.dataset.src;
       const card = img.closest?.('.view-card');
-      if (card) card.classList.add('is-in');
+      if (!card) continue;
+      if (img.complete) {
+        card.classList.add('is-in');
+      } else {
+        img.addEventListener('load', () => card.classList.add('is-in'), { once: true });
+      }
     }
   });
   for (const img of root.querySelectorAll('img[data-src]')) observer.observe(img);

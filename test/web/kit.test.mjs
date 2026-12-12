@@ -72,7 +72,8 @@ test('fallbackTile shows initials and a stable per-name hue', () => {
   assert.ok(hueA >= 0 && hueA < 360);
 });
 
-test('observeLazy reveals images on intersection and stops after disconnect', () => {
+// IntersectionObserver stub: records observed elements, lets a test fire entries.
+function stubIntersectionObserver() {
   let instance = null;
   globalThis.IntersectionObserver = class {
     constructor(cb) { instance = this; this.cb = cb; this.observed = []; this.disconnected = false; }
@@ -81,29 +82,59 @@ test('observeLazy reveals images on intersection and stops after disconnect', ()
     disconnect() { this.disconnected = true; this.observed = []; }
     fire(entries) { this.cb(entries, this); }
   };
+  return () => instance;
+}
 
-  const card = { classList: { add(c) { card.classes.add(c); } }, classes: new Set() };
-  const img = {
-    dataset: { src: '/api/media/7/art?name=poster.jpg' },
-    removeAttribute() { delete img.dataset.src; },
-    closest() { return card; },
+// img stub with one-shot 'load' capture, so a test can fire load explicitly.
+function stubImg(dataset, opts = {}) {
+  const listeners = {};
+  return {
+    dataset,
+    complete: opts.complete ?? false,
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    fire(type) { for (const fn of listeners[type] || []) fn(); },
+    closest() { return opts.card; },
   };
+}
+
+test('observeLazy reveals only after the image loads, and stops after disconnect', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); } }, classes: new Set() };
+  const img = stubImg({ src: '/api/media/7/art?name=poster.jpg' }, { card });
   const root = { querySelectorAll: () => [img] };
 
   const disconnect = observeLazy(root);
-  assert.deepEqual(instance.observed, [img], 'the img is observed');
+  assert.deepEqual(getInstance().observed, [img], 'the img is observed');
 
-  instance.fire([{ target: img, isIntersecting: true }]);
-  assert.equal(img.src, '/api/media/7/art?name=poster.jpg');
+  getInstance().fire([{ target: img, isIntersecting: true }]);
+  assert.equal(img.src, '/api/media/7/art?name=poster.jpg', 'intersection swaps the src');
   assert.equal(img.dataset.src, undefined, 'data-src consumed');
-  assert.ok(card.classes.has('is-in'), 'card marked revealed');
+  assert.ok(!card.classes.has('is-in'), 'no reveal before the image loads');
+
+  img.fire('load');
+  assert.ok(card.classes.has('is-in'), 'card marked revealed once the load fires');
+  img.fire('load');
+  assert.ok(card.classes.has('is-in'), 'load listener is one-shot');
 
   disconnect();
-  assert.equal(instance.disconnected, true);
-  assert.deepEqual(instance.observed, []);
+
+  assert.equal(getInstance().disconnected, true);
+  assert.deepEqual(getInstance().observed, []);
 
   // A late callback after disconnect must not touch the image again.
   img.src = undefined;
-  instance.fire([{ target: img, isIntersecting: true }]);
+  getInstance().fire([{ target: img, isIntersecting: true }]);
   assert.equal(img.src, undefined, 'no reveal after disconnect');
+});
+
+test('observeLazy reveals immediately when the image is already complete', () => {
+  const getInstance = stubIntersectionObserver();
+  const card = { classList: { add(c) { card.classes.add(c); } }, classes: new Set() };
+  const img = stubImg({ src: '/api/media/8/art?name=fanart.jpg' }, { card, complete: true });
+  const root = { querySelectorAll: () => [img] };
+
+  observeLazy(root);
+  getInstance().fire([{ target: img, isIntersecting: true }]);
+  assert.ok(card.classes.has('is-in'), 'warm cache reveals without waiting for load');
+  assert.equal(img.dataset.src, undefined);
 });
