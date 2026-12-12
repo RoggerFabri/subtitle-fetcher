@@ -24,6 +24,26 @@
   --cue-miss: #FF8C7A;
 }
 
+:root[data-theme="ocean"] {
+  --auditorium: #0A1A22;
+  --seat: #10262F;
+  --aisle: #233D4B;
+  --projector: #E8F2F4;
+  --dim: #9AA6AA;
+  --caption: #F2CF3B;
+  --cue-miss: #FF8C7A;
+}
+
+:root[data-theme="moss"] {
+  --auditorium: #131A12;
+  --seat: #1C261A;
+  --aisle: #2E3C2A;
+  --projector: #EDF2E8;
+  --dim: #A1A69D;
+  --caption: #F2CF3B;
+  --cue-miss: #FF8C7A;
+}
+
 :root[data-theme="daylight"] {
   color-scheme: light;
   --auditorium: #F2F0F5;
@@ -32,6 +52,17 @@
   --projector: #231A28;
   --dim: #5E5566;
   --caption: #8A6100;
+  --cue-miss: #B3261E;
+}
+
+:root[data-theme="sepia"] {
+  color-scheme: light;
+  --auditorium: #F4EBDD;
+  --seat: #FBF5EA;
+  --aisle: #D8CFC1;
+  --projector: #3A2E22;
+  --dim: #72675A;
+  --caption: #8A5A00;
   --cue-miss: #B3261E;
 }
 

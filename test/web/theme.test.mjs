@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { THEMES, THEME_KEY, resolveTheme, readPref, writePref } from '../../src/web/js/theme.js';
+import { THEMES, THEME_KEY, resolveTheme, applyTheme, readPref, writePref } from '../../src/web/js/theme.js';
 import { appearanceHTML } from '../../src/web/js/screens/settingsAppearance.js';
 
 test('every theme carries a swatch, and the Appearance section renders them all', () => {
@@ -15,20 +15,25 @@ test('every theme carries a swatch, and the Appearance section renders them all'
   }
   const html = appearanceHTML();
   for (const t of THEMES) assert.ok(html.includes(t.label), `${t.id} label`);
+  assert.equal(html.match(/class="theme-card"/g).length, THEMES.length, 'one card per theme');
 });
 
 const WEB = new URL('../../src/web/', import.meta.url);
 
-test('theme list: ids, labels and the one note', () => {
+test('theme list: ids, labels and the notes', () => {
   assert.deepEqual(THEMES.map(t => [t.id, t.label]), [
     ['system', 'Match my device'],
     ['cinema', 'Cinema'],
     ['ink', 'Ink'],
     ['black', 'Black'],
+    ['ocean', 'Ocean'],
+    ['moss', 'Moss'],
     ['daylight', 'Daylight'],
+    ['sepia', 'Sepia'],
     ['contrast', 'High contrast'],
   ]);
   assert.equal(THEMES.find(t => t.id === 'black').note, 'Saves battery on OLED phones.');
+  assert.equal(THEMES.find(t => t.id === 'sepia').note, 'Warm paper tones.');
   assert.equal(THEMES.find(t => t.id === 'system').kind, null);
 });
 
@@ -43,6 +48,32 @@ test('resolveTheme', () => {
   assert.equal(resolveTheme('daylight', true), 'daylight');
 });
 
+test('applyTheme sets dataset.theme and theme-color for every entry', () => {
+  const doc = globalThis.document, mm = globalThis.matchMedia;
+  try {
+    for (const t of THEMES) {
+      for (const dark of [true, false]) {
+        const meta = { content: '', setAttribute(k, v) { this[k] = v; } };
+        globalThis.document = {
+          documentElement: { dataset: {} },
+          querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? meta : null),
+        };
+        globalThis.matchMedia = () => ({ matches: dark });
+        applyTheme(t.id);
+        const resolved = resolveTheme(t.id, dark);
+        assert.equal(globalThis.document.documentElement.dataset.theme, resolved,
+          `dataset.theme for ${t.id}, dark=${dark}`);
+        // The chrome is never the wrong hue: theme-color tracks the resolved theme.
+        assert.equal(meta.content, THEMES.find((x) => x.id === resolved).meta,
+          `theme-color for ${t.id}, dark=${dark}`);
+      }
+    }
+  } finally {
+    globalThis.document = doc;
+    globalThis.matchMedia = mm;
+  }
+});
+
 test('readPref defaults, and survives a throwing storage', () => {
   assert.equal(readPref({ getItem: () => null }), 'system');
   assert.equal(readPref({ getItem: () => 'ink' }), 'ink');
@@ -54,9 +85,11 @@ test('readPref defaults, and survives a throwing storage', () => {
 test('writePref round-trips through readPref', () => {
   const store = new Map();
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  writePref(storage, 'black');
-  assert.equal(store.get(THEME_KEY), 'black');
-  assert.equal(readPref(storage), 'black');
+  for (const id of ['black', 'ocean', 'moss', 'sepia']) {
+    writePref(storage, id);
+    assert.equal(store.get(THEME_KEY), id);
+    assert.equal(readPref(storage), id);
+  }
 });
 
 test('themes.css has a block per concrete theme, cinema excepted', () => {
