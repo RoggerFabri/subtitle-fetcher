@@ -52,6 +52,16 @@ test('artURL caches: a repeat call fetches nothing', async () => {
   assert.equal(calls.length, 1);
 });
 
+test('artURL cache respects prefer: poster then backdrop for the same mediaId', async () => {
+  const calls = stubFetch([POSTER, BACKDROP]);
+  const poster = await artURL(107, 'poster');
+  const backdrop = await artURL(107, 'backdrop');
+  assert.equal(poster, '/api/media/107/art?name=poster.jpg');
+  assert.equal(backdrop, '/api/media/107/art?name=fanart.jpg');
+  assert.notEqual(poster, backdrop, 'second prefer must not return the first pick');
+  assert.deepEqual(calls, ['/api/media/107/art?list=1'], 'still one request for both views');
+});
+
 test('fallbackTile shows initials and a stable per-name hue', () => {
   const html = fallbackTile('Cold Case Garden');
   assert.match(html, /CC/);

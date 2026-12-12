@@ -9,26 +9,31 @@ import { esc } from '../../utils.js';
 const BACKDROP_LABEL = 'Backdrop';
 const POSTER_LABEL = 'Poster';
 
-// mediaId -> Promise<string|null>. Kept module-level so scrolling back never
-// refetches; the promise is cached, so concurrent callers share one request
-// and a null result sticks too (an empty folder stays empty).
-const artCache = new Map();
+// mediaId -> Promise<Array>. Kept module-level so scrolling back never
+// refetches and the grid (poster) and overview (backdrop) views of the same
+// title share ONE request. The raw item list is cached, NOT the picked URL:
+// the label pick happens per call, so the same mediaId can resolve to a
+// poster for one view and a backdrop for another. Failures cache [] too,
+// so an empty folder (or an offline fetch) stays resolved without retries.
+const artListCache = new Map();
 
-export function artURL(mediaId, prefer) {
-  if (!artCache.has(mediaId)) {
-    artCache.set(mediaId, fetch(`/api/media/${mediaId}/art?list=1`)
+function artList(mediaId) {
+  if (!artListCache.has(mediaId)) {
+    artListCache.set(mediaId, fetch(`/api/media/${mediaId}/art?list=1`)
       .then(res => (res.ok ? res.json() : Promise.reject(new Error('art list failed'))))
-      .then(({ items }) => {
-        const list = items || [];
-        const wanted = prefer === 'backdrop'
-          ? list.find(a => a.label === BACKDROP_LABEL) || list.find(a => a.label === POSTER_LABEL)
-          : list.find(a => a.label === POSTER_LABEL);
-        if (!wanted) return null;
-        return `/api/media/${mediaId}/art?name=${encodeURIComponent(wanted.name)}`;
-      })
-      .catch(() => null));
+      .then(({ items }) => items || [])
+      .catch(() => []));
   }
-  return artCache.get(mediaId);
+  return artListCache.get(mediaId);
+}
+
+export async function artURL(mediaId, prefer) {
+  const list = await artList(mediaId);
+  const wanted = prefer === 'backdrop'
+    ? list.find(a => a.label === BACKDROP_LABEL) || list.find(a => a.label === POSTER_LABEL)
+    : list.find(a => a.label === POSTER_LABEL);
+  if (!wanted) return null;
+  return `/api/media/${mediaId}/art?name=${encodeURIComponent(wanted.name)}`;
 }
 
 // Deterministic djb2 over the name; hue drives the fallback tile gradient.
