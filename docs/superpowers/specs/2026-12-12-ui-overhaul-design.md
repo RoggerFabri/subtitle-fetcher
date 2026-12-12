@@ -239,9 +239,9 @@ also an accessibility feature, which drives the typeface choice.
 
 | Token | Hex | Role |
 |---|---|---|
-| `--auditorium` | `#1D1620` | page background: the dark of a cinema, aubergine not black |
-| `--seat` | `#2A2130` | raised surfaces: rows, sheets, inputs |
-| `--aisle` | `#43384A` | borders, dividers, empty caption bars |
+| `--auditorium` | `#231A28` | page background: the dark of a cinema, aubergine not black |
+| `--seat` | `#30253A` | raised surfaces: rows, sheets, inputs |
+| `--aisle` | `#4A3D53` | borders, dividers, empty caption bars |
 | `--projector` | `#F1ECE4` | primary text and primary buttons (projected light) |
 | `--dim` | `#A99FAE` | secondary text (AA on both backgrounds) |
 | `--caption` | `#F2CF3B` | subtitle yellow: "has subtitle", focus ring, the hero caption |
