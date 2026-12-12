@@ -441,7 +441,7 @@ func (p *openSubtitlesProvider) DownloadCandidate(handle, videoPath string) (str
 	return filepath.Base(outPath), nil
 }
 
-func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) bool {
+func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string) {
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)
@@ -574,9 +574,11 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 	}
 
 	var subtitles []map[string]any
+	sawErr := false
 	for _, strat := range strategies {
 		res, err := strat.run()
 		if err != nil {
+			sawErr = true
 			lines = append(lines, fmt.Sprintf("  [%s] error: %v", strat.label, err))
 			continue
 		}
@@ -596,7 +598,10 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 
 	if len(subtitles) == 0 {
 		lines = append(lines, "  No subtitles found.")
-		return flush(false)
+		if sawErr {
+			return flush(false), "error"
+		}
+		return flush(false), "none"
 	}
 
 	best := subtitles[0]
@@ -610,34 +615,34 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 	fid, ok := fileID(best)
 	if !ok {
 		lines = append(lines, "  Could not get file ID.")
-		return flush(false)
+		return flush(false), "none"
 	}
 
 	dlLink, err := p.cl.requestDownload(fid)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("  Download request failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	dlResp, err := http.Get(dlLink) //nolint:noctx
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("  Failed to fetch subtitle content: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 	defer dlResp.Body.Close()
 
 	data, err := io.ReadAll(dlResp.Body)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("  Failed to read subtitle content: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
 	if err := os.WriteFile(outPath, data, 0o644); err != nil {
 		lines = append(lines, fmt.Sprintf("  Failed to write subtitle: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	lines = append(lines, fmt.Sprintf("  Saved: %s", filepath.Base(outPath)))
-	return flush(true)
+	return flush(true), ""
 }

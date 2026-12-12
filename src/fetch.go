@@ -25,7 +25,10 @@ type subtitleProvider interface {
 	Name() string
 	Open() error // login / init — no-op for providers without auth
 	Close()      // logout / cleanup
-	FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) bool
+	// FetchSubtitle returns whether a subtitle was fetched, and on failure the
+	// outcome: "error" if a provider call or download failed, "none" if the
+	// providers simply had nothing usable.
+	FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string)
 	// SearchSubtitles returns all candidates without downloading.
 	SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error)
 	// DownloadCandidate downloads the subtitle identified by handle and saves it next to videoPath.
@@ -34,13 +37,22 @@ type subtitleProvider interface {
 }
 
 // fetchWithProviders tries each provider in order, stopping at first success.
-func fetchWithProviders(videoPath, show string, keywords []string, imdbID, mediaType string, providers []subtitleProvider, printMu *sync.Mutex) bool {
+// The outcome is "error" when any provider erred, else "none".
+func fetchWithProviders(videoPath, show string, keywords []string, imdbID, mediaType string, providers []subtitleProvider, printMu *sync.Mutex) (bool, string) {
+	sawError := false
 	for _, p := range providers {
-		if p.FetchSubtitle(videoPath, show, keywords, imdbID, mediaType, printMu) {
-			return true
+		ok, outcome := p.FetchSubtitle(videoPath, show, keywords, imdbID, mediaType, printMu)
+		if ok {
+			return true, ""
+		}
+		if outcome == "error" {
+			sawError = true
 		}
 	}
-	return false
+	if sawError {
+		return false, "error"
+	}
+	return false, "none"
 }
 
 // extractSRTFromZip returns the content of the first .srt file found in a ZIP archive.

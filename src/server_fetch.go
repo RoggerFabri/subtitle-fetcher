@@ -98,7 +98,7 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[str
 			defer func() { <-sem }()
 
 			var printMu sync.Mutex
-			success := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu)
+			success, _ := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu) // outcome recorded in Task 4 of the retry-queue plan
 
 			mu.Lock()
 			defer mu.Unlock()

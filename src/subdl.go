@@ -39,7 +39,7 @@ func (p *subdlProvider) Name() string { return "subdl" }
 func (p *subdlProvider) Open() error { return nil }
 func (p *subdlProvider) Close()      {}
 
-func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) bool {
+func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string) {
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)
@@ -142,12 +142,12 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  [subdl] error: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	if len(results) == 0 {
 		lines = append(lines, "\n  No subtitles found.")
-		return flush(false)
+		return flush(false), "none"
 	}
 
 	// Narrow to results that encode the correct episode number, then apply keyword matching.
@@ -193,7 +193,7 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 			ks = append(ks, k)
 		}
 		lines = append(lines, fmt.Sprintf("\n  No URL in response (keys: %v)", ks))
-		return flush(false)
+		return flush(false), "none"
 	}
 	lines = append(lines, fmt.Sprintf("\n  url field: %q", urlVal))
 
@@ -204,18 +204,18 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	resp, err := p.hc.Get(dlURL)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: HTTP %d", resp.StatusCode))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Read failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 	lines = append(lines, fmt.Sprintf("\n  ZIP bytes: %d (Content-Length: %d, Encoding: %q)",
 		len(data), resp.ContentLength, resp.Header.Get("Content-Encoding")))
@@ -223,18 +223,18 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	srt, err := extractSRTFromZip(data)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  SRT extract failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 	lines = append(lines, fmt.Sprintf("\n  SRT bytes: %d", len(srt)))
 
 	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
 	if err := os.WriteFile(outPath, srt, 0o644); err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Write failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	lines = append(lines, fmt.Sprintf("\n  Saved: %s", filepath.Base(outPath)))
-	return flush(true)
+	return flush(true), ""
 }
 
 func (p *subdlProvider) search(params map[string]string) ([]map[string]any, error) {

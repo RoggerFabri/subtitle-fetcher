@@ -30,9 +30,9 @@ func (p *wyzieProvider) Name() string { return "wyzie" }
 func (p *wyzieProvider) Open() error  { return nil }
 func (p *wyzieProvider) Close()       {}
 
-func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) bool {
+func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string) {
 	if imdbID == "" {
-		return false
+		return false, "none"
 	}
 
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
@@ -47,7 +47,7 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		results, err = p.search(imdbID, 0, 0, false)
 	} else {
 		if mediaType == "series" && !hasSE {
-			return false
+			return false, "none"
 		}
 		results, err = p.search(imdbID, season, episode, mediaType == "series")
 	}
@@ -62,11 +62,11 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  error: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 	if len(results) == 0 {
 		lines = append(lines, "\n  No subtitles found.")
-		return flush(false)
+		return flush(false), "none"
 	}
 
 	// Narrow to results that encode the correct episode number, then apply keyword matching.
@@ -98,7 +98,7 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	rawURL, _ := best["url"].(string)
 	if rawURL == "" {
 		lines = append(lines, "\n  No url in response.")
-		return flush(false)
+		return flush(false), "none"
 	}
 
 	// Ensure SRT format on download URL
@@ -115,28 +115,28 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	resp, err := p.hc.Get(dlURL)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: HTTP %d", resp.StatusCode))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Read failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
 	if err := os.WriteFile(outPath, data, 0o644); err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Write failed: %v", err))
-		return flush(false)
+		return flush(false), "error"
 	}
 
 	lines = append(lines, fmt.Sprintf("\n  Saved: %s", filepath.Base(outPath)))
-	return flush(true)
+	return flush(true), ""
 }
 
 func (p *wyzieProvider) SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error) {
