@@ -17,6 +17,32 @@
   overflow: hidden;
   border-radius: 8px;
   background: var(--seat);
+  position: relative;
+}
+
+/* Loading shimmer: a light band sweeps the art slot while the poster is
+   still on its way. It stops when the card reveals (.is-in, set by
+   kit.observeLazy once the image has loaded) or when a fallback tile
+   replaces the img — a tile is final, not loading. */
+.view-card-media::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,
+    transparent 30%,
+    color-mix(in srgb, var(--aisle) 60%, transparent) 50%,
+    transparent 70%);
+  transform: translateX(-100%);
+  animation: art-shimmer 1.4s ease-in-out infinite;
+}
+
+.view-card.is-in .view-card-media::after,
+.view-card-media:has(.view-card-tile)::after {
+  content: none;
+}
+
+@keyframes art-shimmer {
+  to { transform: translateX(100%); }
 }
 
 .view-card-media img {
