@@ -60,6 +60,21 @@
 <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
 
 <dialog id="title-sheet" class="sheet sheet--full" aria-label="Title details"></dialog>
+<dialog id="art-viewer" aria-label="Fullscreen artwork">
+  <button type="button" class="icon-button" data-action="title.art-close" aria-label="Close fullscreen artwork" autofocus>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <div class="art-stage"></div>
+</dialog>
+<dialog id="art-picker" class="sheet sheet--full" aria-labelledby="art-picker-title">
+  <header class="sheet-head">
+    <h2 id="art-picker-title">Browse images</h2>
+    <button type="button" class="icon-button" data-action="title.art-close" aria-label="Close image grid">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet-body art-grid"></div>
+</dialog>
 <dialog id="picker-dialog" class="sheet picker" aria-labelledby="picker-title"></dialog>
 <dialog id="imdb-dialog" class="sheet picker" aria-labelledby="imdb-title"></dialog>
 <dialog id="preview-dialog" class="sheet preview" aria-labelledby="preview-title"></dialog>

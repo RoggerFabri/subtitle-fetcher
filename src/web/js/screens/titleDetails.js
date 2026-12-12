@@ -1,5 +1,5 @@
-// The art carousel and parsed NFO parts of the Title view: the art figure
-// (with its dots overlay), the plot row and the details bits (genres, facts,
+// The art carousel and parsed NFO parts of the Title view: the art figure,
+// thumbnail grid, plot row and details bits (genres, facts,
 // cast, raw-XML toggle). Pure — returns HTML from the NFO API response;
 // title.js owns the carousel index, the raw toggle and the fetch state.
 import { esc } from '../utils.js';
@@ -21,29 +21,46 @@ function facts(data) {
   return rows;
 }
 
-export function artHTML(id, art, index) {
+export function artSource(id, item) {
+  return `/api/media/${id}/art?name=${encodeURIComponent(item.name)}`;
+}
+
+function imageChoice(i, current) {
+  return `type="button" data-action="title.art-go" data-index="${i}" aria-label="Image ${i + 1}"${i === current ? ' aria-current="true"' : ''}`;
+}
+
+export function artGridHTML(id, art, index) {
+  return art.map((item, i) => `<button ${imageChoice(i, index)}>
+    <img data-art data-src="${artSource(id, item)}" alt="">
+    <span class="num">${i + 1}</span>
+  </button>`).join('');
+}
+
+function artControls(art, index) {
+  if (art.length < 2) return '';
+  const position = art.length <= 5
+    ? `<div class="tv-art-dots">${art.map((_, i) => `<button ${imageChoice(i, index)}></button>`).join('')}</div>`
+    : `<button type="button" class="tv-art-count num" data-action="title.art-grid" aria-haspopup="dialog">
+         <span class="visually-hidden">Browse images: </span><span class="num-value">${index + 1} / ${art.length}</span>
+       </button>`;
+  return `<button type="button" class="icon-button tv-art-prev" data-action="title.art" data-step="-1" aria-label="Previous image">${icon('chevron')}</button>
+    <button type="button" class="icon-button tv-art-next" data-action="title.art" data-step="1" aria-label="Next image">${icon('chevron')}</button>
+    ${position}`;
+}
+
+export function artHTML(id, art, index, fullscreen = false) {
   if (!art.length) return '';
   const i = Math.min(Math.max(index, 0), art.length - 1);
   const item = art[i];
-  // The art name goes into the query string encoded; the label is display text.
-  const src = `/api/media/${id}/art?name=${encodeURIComponent(item.name)}`;
-  const nav = art.length > 1
-    ? `<div class="tv-art-bar">
-         <button type="button" class="icon-button tv-art-prev" data-action="title.art" data-step="-1" aria-label="Previous image">${icon('chevron')}</button>
-         <span class="tv-art-cap num">${i + 1} of ${art.length}</span>
-         <button type="button" class="icon-button tv-art-next" data-action="title.art" data-step="1" aria-label="Next image">${icon('chevron')}</button>
-       </div>`
-    : '';
-  // The dots overlay the art itself: they sit inside the frame, and the strip
-  // ignores pointers so a swipe starting on it still pages the art — only the
-  // dots take taps. The chevron bar stays outside, for pointers.
-  const dots = art.length > 1
-    ? `<div class="tv-art-dots">${art.map((_, n) =>
-        `<button type="button" class="tv-art-dot${n === i ? ' is-active' : ''}" data-action="title.art-go" data-index="${n}" aria-label="Image ${n + 1}"${n === i ? ' aria-current="true"' : ''}></button>`).join('')}</div>`
-    : '';
+  const img = `<img class="tv-art-img" src="${artSource(id, item)}" alt="${esc(item.label)}" loading="lazy">`;
+  const image = fullscreen ? img
+    : `<button type="button" class="tv-art-open" data-action="title.art-open" aria-label="Open fullscreen artwork" aria-haspopup="dialog">${img}</button>`;
   return `<figure class="tv-art">
-    <div class="tv-art-frame"><img class="tv-art-img" src="${src}" alt="${esc(item.label)}" loading="lazy">${dots}</div>
-    ${nav}
+    <div class="tv-art-frame">
+      ${image}
+      ${artControls(art, i)}
+      <span class="visually-hidden" role="status">${i + 1} of ${art.length}: ${esc(item.label)}</span>
+    </div>
   </figure>`;
 }
 

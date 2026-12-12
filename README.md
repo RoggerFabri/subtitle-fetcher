@@ -36,6 +36,8 @@ The card views take their artwork from the media folder itself — `poster.*` an
 
 Opening a title shows its seasons and episodes, lets you fetch, pick a specific subtitle from every provider, preview or delete a subtitle, set the IMDb id, and see NFO details and artwork.
 
+Tap artwork to open it fullscreen. Swipe to change images, hover for arrows, or use the left and right arrow keys in fullscreen. Sets of two to five images have tappable dots. For larger sets, tap the counter to jump to an image from the thumbnail grid. Escape closes the grid or viewer.
+
 Themes: Cinema, Ink and Black (dark), Daylight and High contrast (light), or Match my device. The choice is stored per browser.
 
 State is persisted in `data/subtitles.db` (SQLite) relative to the binary. Override the directory with the `DB_PATH` environment variable.

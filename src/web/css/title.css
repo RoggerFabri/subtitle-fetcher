@@ -148,7 +148,11 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
 
 /* ---------- Details ---------- */
 
-.tv-art { display: grid; gap: var(--s-2); justify-items: center; }
+.tv-art-open {
+  width: 100%; height: 100%; padding: 0; border: 0;
+  background: transparent; cursor: zoom-in;
+}
+.tv-art-open:focus-visible { outline-offset: -3px; }
 /* Fixed box: stepping between portrait and landscape art never shifts layout. */
 .tv-art-frame {
   position: relative;
@@ -184,33 +188,74 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
   animation: art-shimmer 1.4s ease-in-out infinite;
 }
 @media (max-width: 719px) { .tv-art-loading { height: 240px; } }
-.tv-art-bar { display: flex; align-items: center; gap: var(--s-2); }
+/* Controls float on a theme surface so light and dark art both work. */
+.tv-art-prev, .tv-art-next, .tv-art-dots, .tv-art-count, #art-viewer > button {
+  position: absolute;
+  border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--auditorium) 88%, transparent);
+  color: var(--projector);
+}
+.tv-art-prev, .tv-art-next {
+  top: 50%; transform: translateY(-50%);
+  opacity: 0; pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease);
+}
+.tv-art-prev { left: var(--s-2); }
+.tv-art-next { right: var(--s-2); }
 .tv-art-prev svg { transform: scaleX(-1); }
-.tv-art-cap { color: var(--dim); font-size: var(--fs-14); }
-/* Dots overlay the art's bottom centre in every layout; the chevron bar is
-   the pointer paging on wide screens. The strip itself ignores pointers so a
-   swipe that starts on it still pages the art — only the dots take taps. */
+@media (hover: hover) {
+  .tv-art-frame:hover :is(.tv-art-prev, .tv-art-next) { opacity: 1; pointer-events: auto; }
+}
+.tv-art-frame :is(.tv-art-prev, .tv-art-next):focus-visible { opacity: 1; pointer-events: auto; }
 .tv-art-dots {
-  position: absolute; left: 50%; bottom: var(--s-2); transform: translateX(-50%);
-  /* Wrap so many art images cannot stretch the frame. */
-  display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s-2);
-  max-width: 100%;
-  pointer-events: none;
+  bottom: var(--s-2); left: 50%; transform: translateX(-50%);
+  display: flex; padding-inline: var(--s-1);
 }
-.tv-art-dot {
-  position: relative;
-  width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%;
-  background: var(--aisle); cursor: pointer;
-  /* Keeps the dots visible over light art. */
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--auditorium) 55%, transparent);
-  pointer-events: auto;
+.tv-art-dots button {
+  display: grid; place-items: center;
+  width: 26px; height: 28px;
+  padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer;
 }
-/* Transparent hit halo: >= 24px tap area around the 8px visual dot. */
-.tv-art-dot::before { content: ""; position: absolute; inset: -8px; }
-.tv-art-dot.is-active { background: var(--caption); }
-@media (max-width: 719px) {
-  .tv-art-bar { display: none; }
+.tv-art-dots button::before {
+  content: ''; width: 7px; height: 7px; background: var(--dim); border-radius: 50%;
 }
+.tv-art-dots [aria-current]::before { width: 9px; height: 9px; background: var(--caption); }
+.tv-art-count {
+  bottom: var(--s-2); right: var(--s-2);
+  min-height: 32px; padding: 0 var(--s-3);
+  font-size: var(--fs-14); font-weight: 600; cursor: pointer;
+}
+.tv-art-count:hover { background: var(--seat); }
+#art-viewer {
+  margin: 0; padding: 0; border: 0; max-width: none; max-height: none;
+  width: 100vw; height: 100dvh; overflow: hidden;
+  background: var(--edge); color: var(--projector);
+}
+#art-viewer > button {
+  z-index: 1;
+  top: max(var(--s-3), env(safe-area-inset-top));
+  right: max(var(--s-3), env(safe-area-inset-right));
+}
+#art-viewer .tv-art-frame { height: 100dvh; border-radius: 0; background: var(--edge); }
+#art-viewer :is(.tv-art-dots, .tv-art-count) { bottom: max(var(--s-3), env(safe-area-inset-bottom)); }
+#art-picker .sheet-head { justify-content: space-between; padding-top: max(var(--s-3), env(safe-area-inset-top)); }
+.art-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  align-content: start; gap: var(--s-3); overscroll-behavior: contain;
+  padding-bottom: max(var(--s-4), env(safe-area-inset-bottom));
+}
+.art-grid button {
+  position: relative; padding: 0; border: 0; border-radius: var(--radius);
+  background: var(--auditorium); cursor: pointer; aspect-ratio: 1;
+}
+.art-grid img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
+.art-grid .num {
+  position: absolute; bottom: var(--s-1); right: var(--s-1);
+  background: var(--auditorium); padding: 0 var(--s-2); border-radius: var(--radius);
+  font-size: var(--fs-14);
+}
+.art-grid [aria-current] .num { background: var(--caption); color: var(--auditorium); }
+.art-grid [aria-current] { box-shadow: 0 0 0 2px var(--caption); }
 
 .tv-tagline { color: var(--dim); }
 .tv-genres { color: var(--dim); font-size: var(--fs-14); }

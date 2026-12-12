@@ -10,7 +10,7 @@ globalThis.document = { getElementById: () => fakeEl, addEventListener() {}, que
 globalThis.window = globalThis;
 globalThis.matchMedia = () => ({ matches: true });
 const { viewHTML } = await import('../../src/web/js/screens/title.js');
-const { artHTML } = await import('../../src/web/js/screens/titleDetails.js');
+const { artHTML, artGridHTML } = await import('../../src/web/js/screens/titleDetails.js');
 
 const base = { id: 7, type: 'movie', name: 'X', total_count: 1, subtitles_count: 0, status: 'missing' };
 
@@ -91,9 +91,39 @@ test('title view: series keep the episode block below the card, no File row', ()
   assert.match(html, /data-action="fetch-file"/);
 });
 
-test('title view: the dots overlay sits inside the art frame', () => {
-  const html = artHTML(7, [{ name: 'poster.jpg', label: 'Poster' }, { name: 'fan.jpg', label: 'Fan' }], 0);
-  const frame = html.slice(html.indexOf('tv-art-frame'), html.indexOf('tv-art-bar'));
-  assert.ok(frame.includes('tv-art-dots'), 'the dots strip is inside the frame, over the image');
-  assert.match(html, /class="tv-art-dot is-active"/);
+const art = Array.from({ length: 126 }, (_, i) => ({ name: `Season 1/${i}.jpg`, label: `Still ${i}` }));
+
+test('a lone image opens fullscreen without paging controls', () => {
+  const html = artHTML(7, art.slice(0, 1), 0);
+  assert.match(html, /aria-label="Open fullscreen artwork"/);
+  assert.doesNotMatch(html, /Previous image|Next image|aria-current|Browse images/);
+});
+
+test('two through five images have direct choices and exactly one current image', () => {
+  for (const n of [2, 5]) {
+    const html = artHTML(7, art.slice(0, n), n - 1);
+    assert.equal(html.match(/aria-label="Image \d+"/g)?.length, n);
+    assert.equal(html.match(/aria-current="true"/g)?.length, 1);
+    assert.match(html, new RegExp(`aria-label="Image ${n}" aria-current="true"`));
+    assert.doesNotMatch(html, /Browse images/);
+  }
+});
+
+test('six or more images offer one counter instead of a wall of dots', () => {
+  for (const n of [6, 126]) {
+    const html = artHTML(7, art.slice(0, n), n - 1);
+    assert.match(html, /Browse images/);
+    assert.ok(html.includes(`${n} / ${n}`));
+    assert.equal(html.match(/<img /g)?.length, 1);
+    assert.doesNotMatch(html, /aria-label="Image \d+"/);
+    assert.match(html, /Previous image/);
+    assert.match(html, /Next image/);
+  }
+});
+
+test('the thumbnail grid preserves image order, current selection and season paths', () => {
+  const html = artGridHTML(7, art, 41);
+  assert.equal(html.match(/<button /g)?.length, 126);
+  assert.match(html, /data-index="41"[^>]*aria-current="true"[^>]*>\s*<img [^>]*name=Season%201%2F41\.jpg/);
+  assert.match(html, /data-index="125"/);
 });

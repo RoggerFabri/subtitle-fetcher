@@ -17,7 +17,8 @@ import { esc, toast, setBusy, middleTruncate } from '../utils.js';
 import { icon } from '../icons.js';
 import { apiGetNfo, apiGetArtList, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
 import { groupBySeason, freshFileIds, subtitleSnapshot, filesToShow } from './titleData.js';
-import { artHTML, plotHTML, detailsBitsHTML } from './titleDetails.js';
+import { artHTML, artGridHTML, artSource, plotHTML, detailsBitsHTML } from './titleDetails.js';
+import { observeLazy } from './views/kit.js';
 import { episodesHTML, fileCardActions } from './titleFiles.js';
 import { openPicker } from '../dialogs/picker.js';
 import { openImdbPicker } from '../dialogs/imdb.js';
@@ -41,7 +42,8 @@ let nfo = { status: 'idle', data: null, error: '' };  // idle | loading | ready 
 let folderArt = { status: 'idle', items: [] };
 let artIndex = 0;
 let backfilling = false;
-let artTouchOff = null;     // removes the current frame's swipe listeners
+const viewer = document.getElementById('art-viewer');
+const picker = document.getElementById('art-picker');
 
 // Esc or a backdrop click closes the sheet natively; keep the route in step so
 // the same title can be reopened and back doesn't close something else.
@@ -197,44 +199,30 @@ function wire(el) {
     });
   }
   el.querySelector('details.tv-raw')?.addEventListener('toggle', (e) => { rawOpen = e.target.open; });
-  for (const img of el.querySelectorAll('.tv-art-img')) {
-    img.addEventListener('error', () => img.classList.add('is-broken'), { once: true });
-  }
-  bindArtSwipe(el);
+  const frame = el.querySelector('.tv-art-frame');
+  if (frame) wireArt(frame);
 }
 
-// Swipe on the frame pages the art through the same title.art step as the
-// chevrons. One frame is live at a time; the old listener goes before the
-// new one binds, and every remover lands in offs so closing the view drops it.
-function bindArtSwipe(el) {
-  if (artTouchOff) {
-    const i = offs.indexOf(artTouchOff); // replace, don't accumulate
-    if (i !== -1) offs.splice(i, 1);
-    artTouchOff();
-    artTouchOff = null;
-  }
-  const frame = el.querySelector('.tv-art-frame');
-  if (!frame) return;
-  let sx = null, sy = null;   // set by touchstart; a touchend without one is ignored
-  const start = (e) => {
-    const t = e.touches[0];
-    if (t) { sx = t.clientX; sy = t.clientY; }
-  };
-  const end = (e) => {
-    const t = e.changedTouches[0];
-    if (!t || sx === null) return;
-    const dx = t.clientX - sx;
-    const dy = t.clientY - sy;
-    sx = null; sy = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) artStep(dx < 0 ? 1 : -1);
-  };
-  frame.addEventListener('touchstart', start, { passive: true });
-  frame.addEventListener('touchend', end, { passive: true });
-  artTouchOff = () => {
-    frame.removeEventListener('touchstart', start);
-    frame.removeEventListener('touchend', end);
-  };
-  offs.push(artTouchOff);
+// Listeners belong to the frame, so replacing it also releases its gesture state.
+function wireArt(frame) {
+  const img = frame.querySelector('.tv-art-img');
+  img.addEventListener('error', () => img.classList.add('is-broken'));
+  let start = null;
+  frame.addEventListener('touchstart', (e) => {
+    start = e.touches.length === 1 ? e.touches[0] : null;
+  }, { passive: true });
+  frame.addEventListener('touchcancel', () => { start = null; });
+  frame.addEventListener('touchend', (e) => {
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.clientX;
+    const dy = e.changedTouches[0].clientY - start.clientY;
+    start = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      // A swipe must not also activate the button under the finger.
+      if (e.cancelable) e.preventDefault();
+      artStep(dx < 0 ? 1 : -1);
+    }
+  }, { passive: false });
 }
 
 // A re-render replaces the buttons; remember which one had focus by its
@@ -337,34 +325,67 @@ function onBusy() {
   if (openId !== null) applyBusy(hostEl());
 }
 
-// Replace the figure in place and rebind what innerHTML can't carry; the
-// chevrons, dots and swipe all page through this one path.
-function rerenderArt(el) {
+function openViewer() {
   const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
-  const figure = el?.querySelector('.tv-art');
-  if (!figure) return render();
-  const focus = focusSelector(figure);
-  figure.outerHTML = artHTML(openId, art, artIndex);
-  const fresh = el.querySelector('.tv-art');
-  for (const img of fresh.querySelectorAll('.tv-art-img')) {
-    img.addEventListener('error', () => img.classList.add('is-broken'), { once: true });
-  }
-  bindArtSwipe(fresh);
-  restoreFocus(fresh, focus);
+  const stage = viewer.querySelector('.art-stage');
+  stage.innerHTML = artHTML(openId, art, artIndex, true);
+  wireArt(stage.querySelector('.tv-art-frame'));
+  viewer.addEventListener('close', () => stage.replaceChildren(), { once: true });
+  openDialog(viewer);
+}
+
+function openArtGrid() {
+  const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
+  const grid = picker.querySelector('.art-grid');
+  grid.innerHTML = artGridHTML(openId, art, artIndex);
+  openDialog(picker);
+  const current = grid.querySelector('[aria-current]');
+  current.focus({ preventScroll: true });
+  current.scrollIntoView({ block: 'center' });
+  const disconnect = observeLazy(grid);
+  picker.addEventListener('close', () => {
+    disconnect();
+    grid.replaceChildren();
+  }, { once: true });
+}
+
+viewer.addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  artStep(event.key === 'ArrowLeft' ? -1 : 1);
+});
+
+// Update both frames in place so the current image survives closing fullscreen
+// and paging doesn't disturb focus or the title's scroll position.
+function updateArt(el, art) {
+  const frame = el.querySelector('.tv-art-frame');
+  const item = art[artIndex];
+  const img = frame.querySelector('.tv-art-img');
+  img.classList.remove('is-broken');
+  img.alt = item.label;
+  img.src = artSource(openId, item);
+  const count = frame.querySelector('.tv-art-count .num-value');
+  if (count) count.textContent = `${artIndex + 1} / ${art.length}`;
+  frame.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  frame.querySelector(`[data-index="${artIndex}"]`)?.setAttribute('aria-current', 'true');
+  frame.querySelector('[role="status"]').textContent = `${artIndex + 1} of ${art.length}: ${item.label}`;
 }
 
 function artStep(step) {
   const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
   if (art.length < 2) return;
-  artIndex = (artIndex + step + art.length) % art.length;
-  rerenderArt(hostEl());
+  artGo((artIndex + step + art.length) % art.length);
 }
 
 function artGo(index) {
   const art = currentArt(nfo.status === 'ready' ? nfo.data : null);
   if (index < 0 || index >= art.length) return;
+  closeDialog(picker);
+  if (index === artIndex) return;
   artIndex = index;
-  rerenderArt(hostEl());
+  updateArt(hostEl(), art);
+  if (viewer.open) updateArt(viewer, art);
 }
 
 async function backfill(el) {
@@ -425,7 +446,8 @@ export function openTitle(id) {
     nfo = { status: 'idle', data: null, error: '' };
     folderArt = { status: 'idle', items: [] };
     backfilling = false;
-    artTouchOff = null;
+    closeDialog(picker);
+    closeDialog(viewer);
     for (const off of offs) off();
     offs = [on('data', onData), on('files', onFiles), on('busy', onBusy)];
   }
@@ -465,7 +487,8 @@ export function closeTitleView() {
   folderArt = { status: 'idle', items: [] };
   artIndex = 0;
   backfilling = false;
-  artTouchOff = null;
+  closeDialog(picker);
+  closeDialog(viewer);
   document.removeEventListener('keydown', onEsc);
   closeDialog(document.getElementById('title-sheet'));
   document.getElementById('title-panel').hidden = true;
@@ -482,6 +505,9 @@ registerActions({
   'title.preview': (el) => openPreview(Number(el.dataset.file), el.dataset.name || ''),
   'title.delete': (el) => deleteSubtitle(el),
   'title.imdb': (el) => openImdbPicker(Number(el.dataset.id)),
+  'title.art-open': openViewer,
+  'title.art-grid': openArtGrid,
+  'title.art-close': (el) => closeDialog(el.closest('dialog')),
   'title.art': (el) => artStep(Number(el.dataset.step)),
   'title.art-go': (el) => artGo(Number(el.dataset.index)),
   'title.backfill': (el) => backfill(el),
