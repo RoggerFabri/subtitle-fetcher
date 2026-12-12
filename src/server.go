@@ -59,6 +59,12 @@ type server struct {
 	osProvider   *openSubtitlesProvider
 	osProviderMu sync.Mutex
 
+	// Cached keyed providers: keeping the instances alive lets their
+	// dailyBlocker cooldown survive across fetch batches.
+	subdlProv *subdlProvider
+	wyzieProv *wyzieProvider
+	provMu    sync.Mutex
+
 	ctx    context.Context
 	cancel context.CancelFunc
 }
@@ -127,6 +133,10 @@ func (s *server) Shutdown() {
 		s.osProvider = nil
 	}
 	s.osProviderMu.Unlock()
+	s.provMu.Lock()
+	s.subdlProv = nil
+	s.wyzieProv = nil
+	s.provMu.Unlock()
 }
 
 func (s *server) updatePoller(interval time.Duration) {

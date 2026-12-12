@@ -195,11 +195,23 @@ func (s *server) loadProviders() ([]subtitleProvider, error) {
 			}
 		case "subdl":
 			if k := getSetting(s.db, settingSubDLApiKey); k != "" {
-				out = append(out, newSubDLProvider(k))
+				s.provMu.Lock()
+				if s.subdlProv == nil {
+					s.subdlProv = newSubDLProvider(k)
+				}
+				p := s.subdlProv
+				s.provMu.Unlock()
+				out = append(out, p)
 			}
 		case "wyzie":
 			if k := getSetting(s.db, settingWyzieApiKey); k != "" {
-				out = append(out, newWyzieProvider(k))
+				s.provMu.Lock()
+				if s.wyzieProv == nil {
+					s.wyzieProv = newWyzieProvider(k)
+				}
+				p := s.wyzieProv
+				s.provMu.Unlock()
+				out = append(out, p)
 			}
 		}
 	}

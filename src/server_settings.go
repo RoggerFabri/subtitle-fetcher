@@ -184,10 +184,16 @@ func (s *server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 				case "subdl":
 					if v, ok := sec["api_key"].(string); ok && v != "" {
 						setSetting(s.db, settingSubDLApiKey, v)
+						s.provMu.Lock()
+						s.subdlProv = nil // new key → new instance, fresh cooldown state
+						s.provMu.Unlock()
 					}
 				case "wyzie":
 					if v, ok := sec["api_key"].(string); ok && v != "" {
 						setSetting(s.db, settingWyzieApiKey, v)
+						s.provMu.Lock()
+						s.wyzieProv = nil
+						s.provMu.Unlock()
 					}
 				}
 			}
