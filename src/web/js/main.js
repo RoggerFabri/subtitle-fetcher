@@ -10,12 +10,13 @@ import { applyTheme, readPref, watchSystemTheme } from './theme.js';
 import './fetching.js'; // registers the shared fetch-* actions
 import * as missing from './screens/missing.js';
 import * as retry from './screens/retry.js';
+import * as activity from './screens/activity.js';
 import * as library from './screens/library.js';
 import * as settings from './screens/settings.js';
 import { openTitle, closeTitleView, isTitleOpen } from './screens/title.js';
 
 const SCREENS = { missing, library, settings };
-const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings', retry: 'Automatic retries' };
+const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings', retry: 'Automatic retries', activity: 'Activity' };
 const host = document.getElementById('screen');
 
 let current = null;   // { name, key, module, root }
@@ -24,7 +25,7 @@ let showingError = false;
 function screenKey(route) {
   const name = route.base;
   // Settings sections remount; a title opening over a screen does not.
-  const params = route.name === 'title' ? (current?.key.split('|')[1] ?? '{}') : JSON.stringify(route.params);
+  const params = route.name !== name ? (current?.key.split('|')[1] ?? '{}') : JSON.stringify(route.params);
   return { name, key: `${name}|${params}` };
 }
 
@@ -37,11 +38,12 @@ function mountScreen(route) {
   host.replaceChildren(root);
   const module = SCREENS[name];
   current = { name, key, module, root };
-  module.mount(root, route.name === 'title' ? {} : route.params);
+  module.mount(root, route.name !== name ? {} : route.params);
 }
 
 function renderLoadError() {
   retry.hide();
+  activity.hide();
   current?.module.unmount?.();
   current = null;
   showingError = true;
@@ -77,9 +79,11 @@ function onRoute() {
   mountScreen(route);
   document.title = `subtitle-fetcher: ${TITLES[route.name] || TITLES[route.base]}`;
   if (isTitleOpen() && route.name !== 'title') closeTitleView();
+  if (route.name !== 'activity') activity.hide();
   if (route.name === 'retry') retry.show();
   else retry.hide();
   if (route.name === 'title') openTitle(route.params.id);
+  if (route.name === 'activity') activity.show(route.params.id);
 }
 
 function onData() {

@@ -84,7 +84,7 @@ async function run(key, mediaId, call, { quiet = false } = {}) {
 }
 
 export function fetchTitle(id, opts) {
-  return run(busyKey.title(id), id, () => apiFetchMedia(id), opts);
+  return run(busyKey.title(id), id, () => apiFetchMedia(id, opts?.batch), opts);
 }
 
 export function fetchSeason(id, season) {

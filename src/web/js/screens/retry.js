@@ -6,7 +6,7 @@ import { icon } from '../icons.js';
 import { closePanel } from '../router.js';
 import { state } from '../state.js';
 import { esc, fmt, plural, setBusy, toast } from '../utils.js';
-import { artURL } from './views/kit.js';
+import { hydrateCovers } from './views/kit.js';
 import { retrySummary } from './retryModel.js';
 import { queueHTML, detailHTML } from './retryView.js';
 
@@ -50,19 +50,6 @@ export async function refreshRetries() {
   if (panel) render();
 }
 
-function covers(root) {
-  for (const tile of root.querySelectorAll('[data-cover]')) {
-    artURL(Number(tile.dataset.cover), 'poster').then(url => {
-      if (!url || !tile.isConnected) return;
-      const img = new Image();
-      img.alt = '';
-      img.loading = 'lazy';
-      img.src = url;
-      tile.replaceChildren(img);
-    });
-  }
-}
-
 function render() {
   const list = panel.querySelector('#retry-list');
   const expanded = [...list.querySelectorAll('details[open]')].map(el => el.id);
@@ -81,7 +68,7 @@ function render() {
     (node?.querySelector('summary') || node || panel.querySelector('button')).focus({ preventScroll: true });
   }
   panel.scrollTop = top;
-  covers(list);
+  hydrateCovers(list);
   const all = list.querySelector('[data-action="retry.all"]');
   if (all) setBusy(all, saving);
   const dialog = document.getElementById('retry-detail');
@@ -128,7 +115,7 @@ function showDetail(file) {
   const dialog = document.getElementById('retry-detail');
   dialog.dataset.id = file.id;
   dialog.innerHTML = detailHTML(file);
-  covers(dialog);
+  hydrateCovers(dialog);
   const button = dialog.querySelector('[data-action="retry.one"]');
   if (button) button.disabled = saving;
   openDialog(dialog);

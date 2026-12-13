@@ -16,6 +16,27 @@ CREATE TABLE IF NOT EXISTS settings (
     value TEXT NOT NULL DEFAULT ''
 );
 
+CREATE TABLE IF NOT EXISTS activity (
+    id INTEGER PRIMARY KEY,
+    run TEXT NOT NULL,
+    source TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    media_id INTEGER NOT NULL,
+    media_name TEXT NOT NULL,
+    file TEXT NOT NULL,
+    season INTEGER,
+    episode INTEGER,
+    outcome TEXT NOT NULL CHECK(outcome IN ('downloaded','none','error')),
+    attempts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS activity_at ON activity(at);
+CREATE INDEX IF NOT EXISTS activity_run ON activity(run, media_id);
+DELETE FROM activity WHERE at < unixepoch('now', '-30 days');
+CREATE TRIGGER IF NOT EXISTS prune_activity AFTER INSERT ON activity
+BEGIN
+    DELETE FROM activity WHERE at < unixepoch('now', '-30 days');
+END;
+
 CREATE TABLE IF NOT EXISTS media (
     id           INTEGER PRIMARY KEY,
     path         TEXT    NOT NULL UNIQUE,

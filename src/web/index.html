@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="css/title.css">
 <link rel="stylesheet" href="css/picker.css">
 <link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/activity.css">
 </head>
 <body>
 
@@ -37,11 +38,19 @@
     <a class="nav-link" href="#/settings" data-route="settings">Settings</a>
   </nav>
   <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+  <button id="activity-toggle" data-action="activity.open" aria-controls="activity-panel" aria-expanded="false" aria-label="Activity">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v5h5M3 9a9 9 0 1 1 .5 7M12 7v5l3 2"/></svg>
+    <span>Activity</span>
+  </button>
 </header>
 
 <main id="screen" class="screen-host" tabindex="-1"></main>
 
 <aside id="title-panel" class="title-panel" aria-label="Title details" hidden></aside>
+<aside id="activity-panel" class="title-panel av-panel" aria-labelledby="activity-heading" hidden>
+  <header></header>
+  <div class="av-body"></div>
+</aside>
 <aside id="retry-panel" class="title-panel retry-panel" aria-labelledby="retry-heading" hidden>
   <header class="retry-head">
     <button class="icon-button" data-action="retry.close" aria-label="Back to Missing">
@@ -94,6 +103,7 @@
 <dialog id="filters-dialog" class="sheet filters" aria-labelledby="filters-title"></dialog>
 <dialog id="confirm-dialog" class="sheet sheet--small" aria-label="Confirm"></dialog>
 <dialog id="retry-detail" class="sheet sheet--small" aria-labelledby="retry-name"></dialog>
+<dialog id="activity-detail" class="sheet sheet--small" aria-labelledby="activity-name"></dialog>
 
 <script type="module" src="js/main.js"></script>
 </body>

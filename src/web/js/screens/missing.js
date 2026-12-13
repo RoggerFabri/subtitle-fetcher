@@ -168,9 +168,10 @@ async function fetchAll() {
   queueIds = ids;
   progress = { done: 0, total: ids.length, downloaded: 0, activeIds: [], doneIds: [] };
   renderQueueStatus();
+  const batch = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   queue = createQueue({
     ids,
-    run: (id) => fetchTitle(id, { quiet: true }),
+    run: (id) => fetchTitle(id, { quiet: true, batch }),
     onProgress: (p) => {
       progress = { done: p.done, total: p.total, downloaded: p.downloaded, activeIds: p.activeIds, doneIds: p.doneIds };
       renderQueueStatus();

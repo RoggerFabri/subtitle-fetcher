@@ -104,7 +104,7 @@ function headHTML(m, isSeries, groups, fresh) {
     ${fetch}
   </header>
   <div class="tv-status">
-    <p class="tv-meta">${meta.join('')}</p>
+    <p class="tv-meta">${meta.join('')}<button class="tv-activity" data-action="activity.open" data-id="${m.id}">Activity${icon('chevron')}</button></p>
     ${coverage}
   </div>`;
 }

@@ -142,7 +142,7 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  [subdl] error: %v", err))
-		return flush(false), "error"
+		return flush(false), providerFailure(err)
 	}
 
 	if len(results) == 0 {
@@ -204,7 +204,7 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	resp, err := p.hc.Get(dlURL)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
-		return flush(false), "error"
+		return flush(false), providerFailure(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -239,8 +239,7 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 
 func (p *subdlProvider) search(params map[string]string) ([]map[string]any, error) {
 	if p.blocker.blocked(time.Now()) {
-		// Daily quota exhausted; the 429 that set this already logged the deadline.
-		return nil, nil
+		return nil, errDailyLimit
 	}
 	u, _ := url.Parse(p.base)
 	q := u.Query()
@@ -270,7 +269,7 @@ func (p *subdlProvider) search(params map[string]string) ([]map[string]any, erro
 			if p.blocker.set(until) {
 				fmt.Printf("[subdl] daily limit reached — skipping until %s\n", formatReset(until))
 			}
-			return nil, nil
+			return nil, errDailyLimit
 		}
 		fmt.Printf("[subdl] rate limited (%d), retrying in 3s…\n", resp.StatusCode)
 		time.Sleep(3 * time.Second)
@@ -375,6 +374,9 @@ func (p *subdlProvider) DownloadCandidate(handle, videoPath string) (string, err
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("subtitle download failed: HTTP %d", resp.StatusCode)
+	}
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err

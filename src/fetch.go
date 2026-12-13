@@ -25,9 +25,7 @@ type subtitleProvider interface {
 	Name() string
 	Open() error // login / init — no-op for providers without auth
 	Close()      // logout / cleanup
-	// FetchSubtitle returns whether a subtitle was fetched, and on failure the
-	// outcome: "error" if a provider call or download failed, "none" if the
-	// providers simply had nothing usable.
+	// A failed fetch reports none, quota, timeout, skipped or error.
 	FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string)
 	// SearchSubtitles returns all candidates without downloading.
 	SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error)
@@ -38,18 +36,29 @@ type subtitleProvider interface {
 
 // fetchWithProviders tries each provider in order, stopping at first success.
 // The outcome is "error" when any provider erred, else "none".
-func fetchWithProviders(videoPath, show string, keywords []string, imdbID, mediaType string, providers []subtitleProvider, printMu *sync.Mutex) (bool, string) {
-	sawError := false
+func fetchWithProviders(videoPath, show string, keywords []string, imdbID, mediaType string, providers []subtitleProvider, printMu *sync.Mutex, trace *[]providerAttempt) (bool, string) {
+	sawError, searched := false, false
 	for _, p := range providers {
 		ok, outcome := p.FetchSubtitle(videoPath, show, keywords, imdbID, mediaType, printMu)
 		if ok {
+			outcome = "downloaded"
+		}
+		if trace != nil {
+			*trace = append(*trace, providerAttempt{p.Name(), outcome})
+		}
+		if ok {
 			return true, ""
 		}
-		if outcome == "error" {
+		switch outcome {
+		case "none":
+			searched = true
+		case "skipped":
+			// A provider without a required identifier didn't search.
+		default:
 			sawError = true
 		}
 	}
-	if sawError {
+	if sawError || !searched {
 		return false, "error"
 	}
 	return false, "none"

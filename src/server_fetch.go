@@ -39,7 +39,7 @@ func (s *server) fetchFilesFromDB(query string, args ...any) ([]apiFile, error) 
 	return files, nil
 }
 
-func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[string]any {
+func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia, run activityRun) map[string]any {
 	pending := 0
 	for _, f := range files {
 		if !f.HasSubtitle {
@@ -51,10 +51,15 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[str
 	}
 
 	providers, err := s.loadProviders()
-	if err != nil {
-		return map[string]any{"error": err.Error()}
-	}
-	if len(providers) == 0 {
+	if err != nil || len(providers) == 0 {
+		for _, file := range files {
+			if !file.HasSubtitle {
+				s.recordActivity(run, media, file, "error", nil)
+			}
+		}
+		if err != nil {
+			return map[string]any{"error": err.Error()}
+		}
 		return map[string]any{"error": "no providers configured — open Settings and add credentials"}
 	}
 
@@ -99,12 +104,14 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[str
 			defer func() { <-sem }()
 
 			var printMu sync.Mutex
-			success, outcome := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu)
+			trace := make([]providerAttempt, 0, len(providers))
+			success, outcome := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu, &trace)
 
 			mu.Lock()
 			defer mu.Unlock()
 			if success {
 				ok++
+				outcome = "downloaded"
 				subName := ""
 				if sp := subtitlePath(file.Path); sp != "" {
 					subName = baseName(sp)
@@ -118,6 +125,7 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia) map[str
 				s.db.Exec(`UPDATE files SET sub_attempts=sub_attempts+1, sub_last_attempt=?, sub_last_outcome=? WHERE id=?`,
 					time.Now().UTC().Format(time.RFC3339), outcome, file.ID)
 			}
+			s.recordActivity(run, media, file, outcome, trace)
 		}(f)
 	}
 	wg.Wait()
@@ -146,7 +154,7 @@ func (s *server) handleFetchMedia(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), 500)
 		return
 	}
-	jsonOK(w, s.fetchSubtitlesForFiles(files, m))
+	jsonOK(w, s.fetchSubtitlesForFiles(files, m, manualRun(r)))
 }
 
 func (s *server) handleFetchSeason(w http.ResponseWriter, r *http.Request) {
@@ -166,7 +174,7 @@ func (s *server) handleFetchSeason(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, err.Error(), 500)
 		return
 	}
-	jsonOK(w, s.fetchSubtitlesForFiles(files, m))
+	jsonOK(w, s.fetchSubtitlesForFiles(files, m, manualRun(r)))
 }
 
 func (s *server) handleFetchFile(w http.ResponseWriter, r *http.Request) {
@@ -199,7 +207,7 @@ func (s *server) handleFetchFile(w http.ResponseWriter, r *http.Request) {
 	var m apiMedia
 	s.db.QueryRow(`SELECT id, name, type, imdb_id FROM media WHERE id=?`, mediaID).Scan(&m.ID, &m.Name, &m.Type, &m.ImdbID)
 
-	jsonOK(w, s.fetchSubtitlesForFiles([]apiFile{f}, m))
+	jsonOK(w, s.fetchSubtitlesForFiles([]apiFile{f}, m, newActivityRun("manual")))
 }
 
 func (s *server) handleSubtitlePreview(w http.ResponseWriter, r *http.Request) {

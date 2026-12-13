@@ -176,6 +176,9 @@ func TestWatcherDetectsNewMovieFile(t *testing.T) {
 
 	var fetchCalls atomic.Int32
 	mw := newTestWatcher(t, root, db, func(files []apiFile, m apiMedia) map[string]any {
+		if len(files) != 1 || files[0].ID == 0 {
+			t.Errorf("watcher cannot update subtitle coverage for %+v", files)
+		}
 		fetchCalls.Add(1)
 		return map[string]any{"downloaded": 0, "failed": 0}
 	})

@@ -33,6 +33,8 @@ func (s *server) routes() http.Handler {
 	}))
 
 	mux.HandleFunc("GET /api/report", s.handleReport)
+	mux.HandleFunc("GET /api/activity", s.handleActivity)
+	mux.HandleFunc("GET /api/activity/{run}", s.handleActivityRun)
 	mux.HandleFunc("GET /api/retry-queue", s.handleRetryQueue)
 	mux.HandleFunc("POST /api/files/{id}/rearm", s.handleRearmFile)
 	mux.HandleFunc("POST /api/seen", s.handleMarkSeen)

@@ -128,7 +128,7 @@ func main() {
 			defer func() { <-sem }()
 
 			var printMu sync.Mutex
-			ok, _ := fetchWithProviders(v, show, keywords, parentIMDBID, "series", providers, &printMu)
+			ok, _ := fetchWithProviders(v, show, keywords, parentIMDBID, "series", providers, &printMu, nil)
 
 			statsMu.Lock()
 			if ok {

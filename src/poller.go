@@ -130,6 +130,7 @@ func (p *mediaPoller) fetchNewFiles(knownPaths map[string]struct{}) {
 	}
 	rows.Close()
 
+	run := newActivityRun("new")
 	var totalDownloaded, totalFailed, skipped atomic.Int32
 	workers := int(p.s.workers.Load())
 	if workers < 1 {
@@ -164,7 +165,7 @@ func (p *mediaPoller) fetchNewFiles(knownPaths map[string]struct{}) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			result := p.s.fetchSubtitlesForFiles(filesToFetch, media)
+			result := p.s.fetchSubtitlesForFiles(filesToFetch, media, run)
 			if dl, ok := result["downloaded"].(int); ok {
 				totalDownloaded.Add(int32(dl))
 			}

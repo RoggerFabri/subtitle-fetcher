@@ -41,7 +41,9 @@ func newMediaWatcher(s *server) (*mediaWatcher, error) {
 		doneCh:   make(chan struct{}),
 		debounce: watchDebounce,
 	}
-	mw.fetchFn = s.fetchSubtitlesForFiles
+	mw.fetchFn = func(files []apiFile, media apiMedia) map[string]any {
+		return s.fetchSubtitlesForFiles(files, media, newActivityRun("new"))
+	}
 	return mw, nil
 }
 
@@ -197,9 +199,15 @@ func (w *mediaWatcher) processFile(videoPath string) {
 	}
 
 	var imdbID string
-	w.s.db.QueryRow(`SELECT imdb_id FROM media WHERE id=?`, mediaID).Scan(&imdbID)
+	var fileID int64
+	if err := w.s.db.QueryRow(`SELECT f.id, COALESCE(m.imdb_id, '') FROM files f JOIN media m ON m.id=f.media_id
+		WHERE f.media_id=? AND f.path=?`, mediaID, videoPath).Scan(&fileID, &imdbID); err != nil {
+		fmt.Printf("[watch] file lookup failed: %v\n", err)
+		return
+	}
 
 	f := apiFile{
+		ID:          fileID,
 		Path:        videoPath,
 		Name:        filepath.Base(videoPath),
 		Season:      season,

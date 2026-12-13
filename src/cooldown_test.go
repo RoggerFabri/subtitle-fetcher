@@ -94,8 +94,8 @@ func TestSubdlSearchSkipsWhenBlocked(t *testing.T) {
 	hits := 0
 	p := blockedSubdl(t, &hits)
 	res, err := p.search(map[string]string{"api_key": "test"})
-	if err != nil || res != nil {
-		t.Fatalf("blocked search = (%v, %v), want (nil, nil)", res, err)
+	if err != errDailyLimit || res != nil {
+		t.Fatalf("blocked search = (%v, %v), want daily limit", res, err)
 	}
 	if hits != 0 {
 		t.Fatalf("blocked search made %d HTTP calls, want 0", hits)
@@ -114,8 +114,8 @@ func TestSubdlDailyLimitBlocksAfterOneCall(t *testing.T) {
 
 	before := time.Now()
 	res, err := p.search(map[string]string{"api_key": "test"})
-	if err != nil || res != nil {
-		t.Fatalf("daily-limit search = (%v, %v), want (nil, nil)", res, err)
+	if err != errDailyLimit || res != nil {
+		t.Fatalf("daily-limit search = (%v, %v), want daily limit", res, err)
 	}
 	if hits != 1 {
 		t.Fatalf("daily-limit search made %d HTTP calls (3s retry ran), want 1", hits)
@@ -143,8 +143,8 @@ func TestWyzieSearchSkipsWhenBlocked(t *testing.T) {
 	hits := 0
 	p := blockedWyzie(t, &hits)
 	res, err := p.search("0426769", 4, 28, true)
-	if err != nil || res != nil {
-		t.Fatalf("blocked search = (%v, %v), want (nil, nil)", res, err)
+	if err != errDailyLimit || res != nil {
+		t.Fatalf("blocked search = (%v, %v), want daily limit", res, err)
 	}
 	if hits != 0 {
 		t.Fatalf("blocked search made %d HTTP calls, want 0", hits)
@@ -165,8 +165,8 @@ func TestWyzieDailyLimitBlocksUntilResetAt(t *testing.T) {
 	p := &wyzieProvider{apiKey: "test", hc: srv.Client(), base: srv.URL}
 
 	res, err := p.search("0426769", 4, 28, true)
-	if err != nil || res != nil {
-		t.Fatalf("daily-limit search = (%v, %v), want (nil, nil)", res, err)
+	if err != errDailyLimit || res != nil {
+		t.Fatalf("daily-limit search = (%v, %v), want daily limit", res, err)
 	}
 	if hits != 1 {
 		t.Fatalf("daily-limit search made %d HTTP calls (5s retry ran), want 1", hits)

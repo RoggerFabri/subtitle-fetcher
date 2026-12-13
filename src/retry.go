@@ -94,11 +94,12 @@ func (s *server) sweepRetryable(now time.Time) {
 	if due == 0 {
 		return
 	}
+	run := newActivityRun("retry")
 	for _, mediaID := range mediaOrder {
 		if s.ctx.Err() != nil {
 			break
 		}
-		s.fetchSubtitlesForFiles(byMedia[mediaID], medias[mediaID])
+		s.fetchSubtitlesForFiles(byMedia[mediaID], medias[mediaID], run)
 	}
 	fmt.Printf("[retry] %d file(s) due across %d media\n", due, len(byMedia))
 }

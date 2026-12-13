@@ -52,6 +52,19 @@ export async function artURL(mediaId, prefer) {
   return `/api/media/${mediaId}/art?name=${encodeURIComponent(wanted.name)}`;
 }
 
+export function hydrateCovers(root) {
+  for (const tile of root.querySelectorAll('[data-cover]')) {
+    artURL(Number(tile.dataset.cover), 'poster').then(url => {
+      if (!url || !tile.isConnected) return;
+      const img = new Image();
+      img.alt = '';
+      img.loading = 'lazy';
+      img.src = url;
+      tile.replaceChildren(img);
+    });
+  }
+}
+
 // Deterministic djb2 over the name; hue drives the fallback tile gradient.
 function hash(name) {
   let h = 5381;

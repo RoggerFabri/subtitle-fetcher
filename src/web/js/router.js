@@ -11,6 +11,8 @@ export function parseHash(hash) {
       return { name: 'library', params: {} };
     case 'missing':
       return { name: 'missing', params: {} };
+    case 'activity':
+      return { name: 'activity', params: /^\d+$/.test(parts[1] || '') ? { id: Number(parts[1]) } : {} };
     case 'retry':
       return { name: 'retry', params: {} };
     case 'settings': {
@@ -30,7 +32,7 @@ export function parseHash(hash) {
 // screen as `base`; the base stays mounted (and scrolled) underneath.
 export function nextRoute(prev, parsed) {
   if (parsed.name === 'retry') return { ...parsed, base: 'missing' };
-  if (parsed.name === 'title') {
+  if (parsed.name === 'title' || parsed.name === 'activity') {
     return { ...parsed, base: prev ? prev.base : 'library' };
   }
   return { ...parsed, base: parsed.name };
@@ -62,7 +64,7 @@ export function startRouter() {
 export function navigate(hash) {
   if (location.hash === hash) return;
   if (state.route.name === 'retry' && hash === '#/missing') return closePanel();
-  if (state.route.name === 'title' && parseHash(hash).name === 'title') {
+  if (['title', 'activity'].includes(state.route.name) && parseHash(hash).name === state.route.name) {
     history.replaceState(history.state, '', hash);
   } else {
     history.pushState({ sf: true }, '', hash);
@@ -72,7 +74,7 @@ export function navigate(hash) {
 
 // Panel close agrees with phone Back. A deep link has no in-app history.
 export function closePanel() {
-  if (!['title', 'retry'].includes(state.route.name)) return;
+  if (!['title', 'retry', 'activity'].includes(state.route.name)) return;
   if (history.state?.sf) {
     history.back();
   } else {

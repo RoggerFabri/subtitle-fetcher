@@ -193,6 +193,9 @@ func (c *client) requestDownload(fileID int) (string, error) {
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+		if resp.StatusCode == http.StatusNotAcceptable || isDailyLimit(resp.StatusCode, data) {
+			return "", errDailyLimit
+		}
 		return "", fmt.Errorf("download request failed %d: %s", resp.StatusCode, data)
 	}
 
@@ -574,11 +577,11 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 	}
 
 	var subtitles []map[string]any
-	sawErr := false
+	failure := "none"
 	for _, strat := range strategies {
 		res, err := strat.run()
 		if err != nil {
-			sawErr = true
+			failure = providerFailure(err)
 			lines = append(lines, fmt.Sprintf("  [%s] error: %v", strat.label, err))
 			continue
 		}
@@ -598,10 +601,7 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 
 	if len(subtitles) == 0 {
 		lines = append(lines, "  No subtitles found.")
-		if sawErr {
-			return flush(false), "error"
-		}
-		return flush(false), "none"
+		return flush(false), failure
 	}
 
 	best := subtitles[0]
@@ -621,15 +621,19 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 	dlLink, err := p.cl.requestDownload(fid)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("  Download request failed: %v", err))
-		return flush(false), "error"
+		return flush(false), providerFailure(err)
 	}
 
 	dlResp, err := http.Get(dlLink) //nolint:noctx
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("  Failed to fetch subtitle content: %v", err))
-		return flush(false), "error"
+		return flush(false), providerFailure(err)
 	}
 	defer dlResp.Body.Close()
+	if dlResp.StatusCode < 200 || dlResp.StatusCode >= 300 {
+		lines = append(lines, fmt.Sprintf("  Download failed: HTTP %d", dlResp.StatusCode))
+		return flush(false), "error"
+	}
 
 	data, err := io.ReadAll(dlResp.Body)
 	if err != nil {

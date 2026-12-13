@@ -31,6 +31,22 @@ test('missing hash opens the missing screen', () => {
   assert.deepEqual(parseHash(''), { name: 'library', params: {} });
 });
 
+test('Activity opens globally and clearing a title scope preserves the return path', () => {
+  fakeBrowser('#/library');
+  navigate('#/title/42');
+  navigate('#/activity/42');
+  assert.equal(state.route.params.id, 42);
+  assert.equal(state.route.base, 'library');
+  navigate('#/activity');
+  closePanel();
+  assert.equal(location.hash, '#/title/42');
+  closePanel();
+  assert.equal(location.hash, '#/library');
+  fakeBrowser('#/activity');
+  closePanel();
+  assert.equal(location.hash, '#/library');
+});
+
 test('a bookmarked retry panel closes onto Missing without leaving the app', () => {
   fakeBrowser('#/retry');
   assert.equal(state.route.base, 'missing');

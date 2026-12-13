@@ -130,7 +130,7 @@ func TestFailedFetchRecordsAttempt(t *testing.T) {
 	fid := onlyFileID(t, s)
 	media := apiMedia{ID: mid, Name: "Peppa Pig", Type: "series", ImdbID: "0426769"}
 
-	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media)
+	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
 
 	attempts, last, outcome := fileRow(t, s.db, fid)
 	if attempts != 1 {
@@ -147,13 +147,13 @@ func TestFailedFetchRecordsAttempt(t *testing.T) {
 		t.Fatalf("sub_last_attempt parsed as %v, want UTC", ts.Location())
 	}
 
-	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media)
+	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
 	if attempts, _, _ = fileRow(t, s.db, fid); attempts != 2 {
 		t.Fatalf("sub_attempts after second failure = %d, want 2", attempts)
 	}
 
 	atomic.StoreInt32(&mode, 1)
-	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media)
+	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
 	attempts, _, outcome = fileRow(t, s.db, fid)
 	if attempts != 3 || outcome != "none" {
 		t.Fatalf("after 200-empty: attempts=%d outcome=%q, want 3/none", attempts, outcome)

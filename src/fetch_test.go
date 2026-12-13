@@ -33,7 +33,7 @@ func TestFetchWithProvidersOutcome(t *testing.T) {
 
 	t.Run("all none", func(t *testing.T) {
 		a, b := &fakeProvider{name: "a", outcome: "none"}, &fakeProvider{name: "b", outcome: "none"}
-		ok, outcome := fetchWithProviders("/v.mkv", "Show", nil, "1", "movie", []subtitleProvider{a, b}, &mu)
+		ok, outcome := fetchWithProviders("/v.mkv", "Show", nil, "1", "movie", []subtitleProvider{a, b}, &mu, nil)
 		if ok || outcome != "none" {
 			t.Fatalf("got (%v, %q), want (false, \"none\")", ok, outcome)
 		}
@@ -41,7 +41,7 @@ func TestFetchWithProvidersOutcome(t *testing.T) {
 
 	t.Run("error beats none", func(t *testing.T) {
 		a, b := &fakeProvider{name: "a", outcome: "error"}, &fakeProvider{name: "b", outcome: "none"}
-		ok, outcome := fetchWithProviders("/v.mkv", "Show", nil, "1", "movie", []subtitleProvider{a, b}, &mu)
+		ok, outcome := fetchWithProviders("/v.mkv", "Show", nil, "1", "movie", []subtitleProvider{a, b}, &mu, nil)
 		if ok || outcome != "error" {
 			t.Fatalf("got (%v, %q), want (false, \"error\")", ok, outcome)
 		}
@@ -52,7 +52,7 @@ func TestFetchWithProvidersOutcome(t *testing.T) {
 
 	t.Run("success short-circuits", func(t *testing.T) {
 		a, b := &fakeProvider{name: "a", ok: true}, &fakeProvider{name: "b", outcome: "none"}
-		ok, outcome := fetchWithProviders("/v.mkv", "Show", nil, "1", "movie", []subtitleProvider{a, b}, &mu)
+		ok, outcome := fetchWithProviders("/v.mkv", "Show", nil, "1", "movie", []subtitleProvider{a, b}, &mu, nil)
 		if !ok || outcome != "" {
 			t.Fatalf("got (%v, %q), want (true, \"\")", ok, outcome)
 		}

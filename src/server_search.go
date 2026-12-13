@@ -108,8 +108,10 @@ func (s *server) handleDownloadCandidate(w http.ResponseWriter, r *http.Request)
 	providerName := body.Token[:sep]
 	handle := body.Token[sep+1:]
 
-	var filePath string
-	if err := s.db.QueryRow(`SELECT path FROM files WHERE id=?`, id).Scan(&filePath); err != nil {
+	var file apiFile
+	var media apiMedia
+	if err := s.db.QueryRow(`SELECT f.path,f.season,f.episode,m.id,m.name FROM files f
+		JOIN media m ON m.id=f.media_id WHERE f.id=?`, id).Scan(&file.Path, &file.Season, &file.Episode, &media.ID, &media.Name); err != nil {
 		jsonError(w, "not found", http.StatusNotFound)
 		return
 	}
@@ -131,13 +133,23 @@ func (s *server) handleDownloadCandidate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	run := newActivityRun("picker")
+	record := func(err error) {
+		outcome, reason := "downloaded", "downloaded"
+		if err != nil {
+			outcome, reason = "error", providerFailure(err)
+		}
+		s.recordActivity(run, media, file, outcome, []providerAttempt{{chosen.Name(), reason}})
+	}
 	if err := chosen.Open(); err != nil {
+		record(err)
 		jsonError(w, "provider open failed: "+err.Error(), 500)
 		return
 	}
 	defer chosen.Close()
 
-	subName, err := chosen.DownloadCandidate(handle, filePath)
+	subName, err := chosen.DownloadCandidate(handle, file.Path)
+	record(err)
 	if err != nil {
 		jsonError(w, "download failed: "+err.Error(), 500)
 		return

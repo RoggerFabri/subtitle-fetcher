@@ -68,8 +68,15 @@ export async function apiGetScanStatus() {
   return res.json();
 }
 
-export async function apiFetchMedia(id) {
-  const res = await fetch(`/api/fetch/media/${id}`, { method: 'POST' });
+export async function apiActivity(run, signal) {
+  const res = await fetch(run ? `/api/activity/${encodeURIComponent(run)}` : '/api/activity', { signal });
+  if (!res.ok) throw new Error('Could not load activity.');
+  return res.json();
+}
+
+export async function apiFetchMedia(id, batch) {
+  const headers = batch ? { 'X-Fetch-Batch': batch } : undefined;
+  const res = await fetch(`/api/fetch/media/${id}`, { method: 'POST', headers });
   if (!res.ok) throw new Error("Failed to fetch media");
   return res.json();
 }

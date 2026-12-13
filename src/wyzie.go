@@ -32,7 +32,7 @@ func (p *wyzieProvider) Close()       {}
 
 func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string) {
 	if imdbID == "" {
-		return false, "none"
+		return false, "skipped"
 	}
 
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
@@ -47,7 +47,7 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		results, err = p.search(imdbID, 0, 0, false)
 	} else {
 		if mediaType == "series" && !hasSE {
-			return false, "none"
+			return false, "skipped"
 		}
 		results, err = p.search(imdbID, season, episode, mediaType == "series")
 	}
@@ -62,7 +62,7 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  error: %v", err))
-		return flush(false), "error"
+		return flush(false), providerFailure(err)
 	}
 	if len(results) == 0 {
 		lines = append(lines, "\n  No subtitles found.")
@@ -115,7 +115,7 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	resp, err := p.hc.Get(dlURL)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
-		return flush(false), "error"
+		return flush(false), providerFailure(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -196,6 +196,9 @@ func (p *wyzieProvider) DownloadCandidate(handle, videoPath string) (string, err
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("subtitle download failed: HTTP %d", resp.StatusCode)
+	}
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return "", err
@@ -209,8 +212,7 @@ func (p *wyzieProvider) DownloadCandidate(handle, videoPath string) (string, err
 
 func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) ([]map[string]any, error) {
 	if p.blocker.blocked(time.Now()) {
-		// Daily quota exhausted; the 429 that set this already logged the deadline.
-		return nil, nil
+		return nil, errDailyLimit
 	}
 	u, _ := url.Parse(p.base)
 	q := u.Query()
@@ -251,7 +253,7 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 			if p.blocker.set(until) {
 				fmt.Printf("[wyzie] daily limit reached — skipping until %s\n", formatReset(until))
 			}
-			return nil, nil
+			return nil, errDailyLimit
 		}
 		// Wyzie occasionally returns 403 as a transient throttle signal.
 		// Wait and retry once before giving up.
