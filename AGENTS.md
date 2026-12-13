@@ -74,10 +74,10 @@ docker-compose.yaml
 | `media.go` | Video file discovery, subtitle sidecar detection, `subtitlePath` |
 | `fetch.go` | `subtitleProvider` interface, `SubtitleCandidate` struct, `fetchWithProviders`, ZIP extraction |
 | `cooldown.go` | `dailyBlocker`: per-provider daily-quota cooldown (SubDL/Wyzie), `reset_at` parsing, daily-vs-burst 429 detection |
+| `retry.go` | Retry queue: `retryBackoff`/`retryDue` (24 h→30 d, terminal at 6 attempts), `sweepRetryable` hooked into the auto-scan |
 | `opensubtitles.go` | OpenSubtitles REST API client + `subtitleProvider` implementation |
 | `subdl.go` | SubDL API client + `subtitleProvider` implementation |
 | `wyzie.go` | Wyzie API client + `subtitleProvider` implementation |
-| `podnapisi.go` | Podnapisi provider (stub) |
 | `imdb.go` | IMDB suggestion API; `discoverIMDBID`, `fetchIMDBSuggestions`, `IMDBSuggestion` |
 | `nfo.go` | Kodi/Jellyfin `.nfo` parser (`parseNFO`, `nfoData`, `findNFO`, `parseMediaNFO`); extracts IMDB id, year, airing status at scan time |
 | `server_nfo.go` | `GET /api/media/{id}/nfo` — parsed metadata + raw XML for the viewer modal |
@@ -88,7 +88,7 @@ docker-compose.yaml
 Stored in `data/` next to the binary by default. Override with `DB_PATH` env var (used by Docker to point at the mounted volume).
 
 - `media(id, path, name, type, imdb_id, last_scanned, scan_sig, nfo_path, year, air_status, added_at)` — one row per movie/series folder. `nfo_path`/`year`/`air_status` are populated from the folder's `.nfo` during scan (`air_status` = series Continuing/Ended). `added_at` is set once, on first insert, and never updated — the basis for "new since last seen".
-- `files(id, media_id, path, season, episode, has_subtitle, subtitle_name, last_seen, added_at)` — one row per video file. `added_at` (insert-only) marks when an episode first appeared, driving the per-show "+N new" episode badge.
+- `files(id, media_id, path, season, episode, has_subtitle, subtitle_name, sub_attempts, sub_last_attempt, sub_last_outcome, last_seen, added_at)` — one row per video file. `added_at` (insert-only) marks when an episode first appeared, driving the per-show "+N new" episode badge. `sub_*` is the retry-queue state: attempts, last failure (RFC3339 UTC), and its outcome (`none`/`error`); a manual subtitle delete resets them.
 - `settings(key, value)` — provider credentials, order, toggles, and `library_seen_at` (the "seen everything up to here" timestamp for new-item detection).
 
 ### Incremental scanning
@@ -111,7 +111,9 @@ type subtitleProvider interface {
     Name() string
     Open() error
     Close()
-    FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) bool
+    // On failure the outcome is "error" (a call or download failed) or
+    // "none" (the providers simply had nothing usable).
+    FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string)
     SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error)
     DownloadCandidate(handle, videoPath string) (string, error)
 }
@@ -155,4 +157,8 @@ Both `upsertMedia` and `upsertFile` write `added_at` only on the initial INSERT 
 
 OpenSubtitles: every search sleeps 1 s; HTTP 429/502/503/504 retries once after 10 s.
 
-SubDL / Wyzie: a 429 whose body marks a **daily** quota (subdl `daily_limit`; wyzie `reset_at` / "Daily request limit") blocks that provider for the rest of the day — until wyzie's `reset_at`, else next 00:00 UTC — logged once; later searches skip the HTTP call instead of retrying into a limit that cannot reset yet (`src/cooldown.go`). Burst 429s and wyzie 403/503 keep the old single 3 s / 5 s retry.
+SubDL / Wyzie: a 429 whose body marks a **daily** quota (subdl `daily_limit`; wyzie `reset_at` / "Daily request limit") blocks that provider for the rest of the day — until wyzie's `reset_at`, else next 00:00 UTC — logged once; later searches skip the HTTP call instead of retrying into a limit that cannot reset yet (`src/cooldown.go`). Burst 429s and wyzie 403/503 keep the old single 3 s / 5 s retry. The blocked state lives on the cached provider instance (`server.go` `subdlProv`/`wyzieProv`), so it survives across hourly batches; saving a new API key evicts the cache.
+
+### Retry queue
+
+Failed fetches are recorded per file (`sub_attempts`, `sub_last_attempt`, `sub_last_outcome` at the `fetchSubtitlesForFiles` chokepoint) and re-attempted by `sweepRetryable` after each hourly auto-scan with an escalating backoff — 24 h, 72 h, 7 d, 14 d, 30 d — then go terminal at 6 attempts. Deleting a subtitle by hand re-arms the file (the delete handler resets the columns), so a removed subtitle is never auto-refetched. Design: `docs/superpowers/specs/2026-12-12-retry-queue-design.md`; plan: `docs/superpowers/plans/2026-12-12-retry-queue.md`.
