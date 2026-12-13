@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esc, episodeCode, plural, middleTruncate } from '../../src/web/js/utils.js';
+import { esc, episodeCode, plural, middleTruncate, relTime } from '../../src/web/js/utils.js';
+
+test('relTime renders relative past and future from RFC3339', () => {
+  const now = new Date('2026-12-13T12:00:00Z');
+  assert.equal(relTime('2026-12-13T11:59:30Z', now), 'just now');
+  assert.equal(relTime('2026-12-13T10:00:00Z', now), '2 h ago');
+  assert.equal(relTime('2026-12-11T12:00:00Z', now), '2 d ago');
+  assert.equal(relTime('2026-12-13T12:30:00Z', now), 'in 30 m');
+  assert.equal(relTime('2026-12-14T12:00:00Z', now), 'in 24 h');
+  assert.equal(relTime('garbage', now), '');
+});
 
 test('esc escapes every HTML-significant character', () => {
   assert.equal(esc(`<a href="x">&'`), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;');

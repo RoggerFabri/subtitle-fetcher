@@ -10,6 +10,18 @@ export async function apiGetReport() {
   return res.json();
 }
 
+export async function apiGetRetryQueue() {
+  const res = await fetch('/api/retry-queue');
+  if (!res.ok) throw new Error('Failed to load retry queue');
+  return res.json();
+}
+
+export async function apiRearmFile(id) {
+  const res = await fetch(`/api/files/${id}/rearm`, { method: 'POST' });
+  if (!res.ok) throw new Error(await res.text() || 'Failed to re-arm file');
+  return res.json();
+}
+
 export async function apiMarkSeen() {
   const res = await fetch('/api/seen', { method: 'POST' });
   if (!res.ok) throw new Error("Failed to mark library seen");

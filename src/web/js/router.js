@@ -11,6 +11,8 @@ export function parseHash(hash) {
       return { name: 'library', params: {} };
     case 'missing':
       return { name: 'missing', params: {} };
+    case 'retry':
+      return { name: 'retry', params: {} };
     case 'settings': {
       const section = SETTINGS_SECTIONS.includes(parts[1]) ? parts[1] : 'providers';
       return { name: 'settings', params: { section } };

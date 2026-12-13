@@ -9,12 +9,13 @@ import { esc, fmt } from './utils.js';
 import { applyTheme, readPref, watchSystemTheme } from './theme.js';
 import './fetching.js'; // registers the shared fetch-* actions
 import * as missing from './screens/missing.js';
+import * as retry from './screens/retry.js';
 import * as library from './screens/library.js';
 import * as settings from './screens/settings.js';
 import { openTitle, closeTitleView, isTitleOpen } from './screens/title.js';
 
-const SCREENS = { missing, library, settings };
-const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings' };
+const SCREENS = { missing, library, settings, retry };
+const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings', retry: 'Retry' };
 const host = document.getElementById('screen');
 
 let current = null;   // { name, key, module, root }

@@ -29,6 +29,11 @@ a { color: inherit; text-decoration-color: var(--aisle); text-underline-offset: 
 a:hover { text-decoration-color: currentColor; }
 small, .text-small { font-size: var(--fs-14); }
 .text-dim { color: var(--dim); }
+
+.table-scroll { overflow-x: auto; }
+.retry-table { width: 100%; border-collapse: collapse; margin-bottom: var(--s-6); }
+.retry-table th { text-align: left; font-size: var(--fs-14); color: var(--dim); font-weight: 600; padding: var(--s-2) var(--s-3); }
+.retry-table td { padding: var(--s-2) var(--s-3); border-top: 1px solid var(--aisle); vertical-align: top; }
 .lead { font-size: var(--fs-20); color: var(--dim); }
 .num { font-variant-numeric: tabular-nums; }
 
@@ -229,7 +234,7 @@ small, .text-small { font-size: var(--fs-14); }
   .status-progress { width: 48px; }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-    display: grid; grid-template-columns: repeat(3, 1fr);
+    display: grid; grid-template-columns: repeat(4, 1fr);
     height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
     background: var(--auditorium);
