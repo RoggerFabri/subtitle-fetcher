@@ -68,6 +68,16 @@ make demo       # fake library + server on http://localhost:9292 (DEMO_ARGS=--la
 make test-web   # web unit tests, needs Node 20+
 ```
 
+Browser tests use the real frontend with a small, offline library. They don't need the Go server or provider keys.
+
+```
+cd test/e2e
+npm ci
+npx playwright install --only-shell chromium
+cd ../..
+make test-e2e
+```
+
 ## Docker
 
 ```bash

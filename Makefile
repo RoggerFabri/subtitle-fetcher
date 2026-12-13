@@ -23,7 +23,7 @@ NULL := /dev/null
 VERSION ?= $(shell git describe --tags --always --dirty 2>$(NULL) || echo dev)
 LDFLAGS := -ldflags "-X main.version=$(VERSION)"
 
-.PHONY: all build run serve fmt vet lint test test-all test-web retest clean help demo docker-build docker-run docker-clean
+.PHONY: all build run serve fmt vet lint test test-all test-web test-e2e retest clean help demo docker-build docker-run docker-clean
 .DEFAULT_GOAL := help
 
 ## build   Run the full test suite then compile the binary for the current platform
@@ -61,6 +61,10 @@ test-all:
 ## test-web Web UI unit tests (needs Node 20+; not part of build)
 test-web:
 	node --test test/web/
+
+## test-e2e   Run browser regressions against the local web UI
+test-e2e:
+	npm --prefix test/e2e test
 
 ## demo    Serve the UI against a generated fake library on port 9292 (DEMO_ARGS=--large for ~1,100 titles)
 DEMO_DIR ?= $(or $(TMPDIR),/tmp)/sf-demo
@@ -104,6 +108,7 @@ help:
 	@echo   test     Fast tests (cached, skips fsnotify integration tests)
 	@echo   test-all Full test suite (cached)
 	@echo   test-web Web UI unit tests (Node 20+)
+	@echo   test-e2e Playwright browser tests (see README for setup)
 	@echo   demo     Serve the UI on a fake library, port 9292  DEMO_ARGS=--large
 	@echo   retest   Force a full re-run, bypassing the cache
 	@echo   clean    Remove build artifacts

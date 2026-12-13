@@ -18,6 +18,8 @@ data/
 .idea/
 .claude/
 .playwright-mcp/
+.playwright-cli/
+test/e2e/
 AGENTS.md
 
 # Go test artifacts

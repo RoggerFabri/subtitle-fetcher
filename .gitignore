@@ -19,6 +19,10 @@ Thumbs.db
 # Claude Code
 .claude/
 .playwright-mcp/
+.playwright-cli/
+node_modules/
+test-results/
+playwright-report/
 
 # Agent worktrees and plan scratch
 .worktrees/
