@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -152,10 +153,13 @@ func TestWyzieSearchSkipsWhenBlocked(t *testing.T) {
 
 func TestWyzieDailyLimitBlocksUntilResetAt(t *testing.T) {
 	hits := 0
+	// Relative, not a hardcoded epoch: the production reset_at this mirrors
+	// (2026-12-13T00:00Z) went stale at midnight and the blocker read inactive.
+	resetAt := time.Now().Add(2 * time.Hour).Unix()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
 		w.WriteHeader(http.StatusTooManyRequests)
-		_, _ = w.Write([]byte(`{"code":429,"message":"Daily request limit reached","details":"Daily limit of 1000 requests reached. Resets at midnight UTC.","reset_at":1797120000}`))
+		fmt.Fprintf(w, `{"code":429,"message":"Daily request limit reached","details":"Daily limit of 1000 requests reached. Resets at midnight UTC.","reset_at":%d}`, resetAt)
 	}))
 	t.Cleanup(srv.Close)
 	p := &wyzieProvider{apiKey: "test", hc: srv.Client(), base: srv.URL}
@@ -171,7 +175,7 @@ func TestWyzieDailyLimitBlocksUntilResetAt(t *testing.T) {
 	if !blocked {
 		t.Fatal("blocker must be active after wyzie's daily 429")
 	}
-	if want := time.Unix(1797120000, 0).UTC(); !until.Equal(want) {
+	if want := time.Unix(resetAt, 0).UTC(); !until.Equal(want) {
 		t.Fatalf("blocker until = %s, want reset_at %s", until, want)
 	}
 }
