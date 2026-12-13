@@ -25,7 +25,7 @@
 ## Medium priority
 
 - [ ] **Fetch history / activity log** — results only appear in server logs. An in-memory ring buffer (last N events) exposed in the UI would show what the watcher/auto-fetch is doing without needing to SSH into the container.
-- [ ] **Per-file fetch status** — surface "last attempted", "attempt count", and "failed reason" on files missing a subtitle, so users know whether a manual retry is worth it.
+- [x] **Per-file fetch status** (2026-12-13) — the Retry tab (`#/retry`) shows attempts, last attempt, outcome and next due per file, with re-arm for the next sweep.
 - [x] **Retry queue** (2026-12-12) — failed fetches are recorded per file and re-attempted by the auto-scan sweep with a 24 h→30 d backoff, terminal at 6 attempts; a manual subtitle delete re-arms. (`src/retry.go`)
 
 ## Low priority / future

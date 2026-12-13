@@ -39,7 +39,7 @@ src/web/css/           tokens.css (design tokens), themes.css (per-theme overrid
                        base.css (shared), one file per screen (missing, library, title, picker, settings)
 src/web/js/
   main.js              Boot: router, screen mounting, hot reload, "/" search shortcut
-  router.js            Hash routes #/missing, #/library, #/title/{id}, #/settings/{section}
+  router.js            Hash routes #/missing, #/library, #/retry, #/title/{id}, #/settings/{section}
   state.js, events.js  Shared state and a tiny event bus ('data', 'files', 'busy', 'route', 'scan')
   data.js              Loads report/settings/health/files; summarize()
   actions.js           data-action click delegation (no inline handlers)
@@ -50,7 +50,7 @@ src/web/js/
   api.js               All fetch() calls to the backend
   utils.js, icons.js   esc(), toast(), formatters; inline SVG icons
   components/          captionStrip, titleRow, dialog
-  screens/             missing, library (+ libraryFilters), title (+ titleData), settings (+ settingsModel), setup
+  screens/             missing, library (+ libraryFilters), title (+ titleData), settings (+ settingsModel), setup, retry (+ retryModel)
   dialogs/             picker, imdb, preview
 test/web/              node --test unit tests for the DOM-free modules
 dev/demo-library.sh    Fake library generator used by `make demo`
@@ -81,6 +81,7 @@ docker-compose.yaml
 | `imdb.go` | IMDB suggestion API; `discoverIMDBID`, `fetchIMDBSuggestions`, `IMDBSuggestion` |
 | `nfo.go` | Kodi/Jellyfin `.nfo` parser (`parseNFO`, `nfoData`, `findNFO`, `parseMediaNFO`); extracts IMDB id, year, airing status at scan time |
 | `server_nfo.go` | `GET /api/media/{id}/nfo` — parsed metadata + raw XML for the viewer modal |
+| `server_retry.go` | `GET /api/retry-queue` (queue with server-computed `next_due`/`due`/`terminal`) + `POST /api/files/{id}/rearm` |
 | `ui.go` | `//go:embed web` + hot-reload SSE for dev |
 
 ### Database (`data/subtitles.db`)
@@ -136,6 +137,8 @@ Both `upsertMedia` and `upsertFile` write `added_at` only on the initial INSERT 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/api/report` | Full media + file list with subtitle status (incl. `year`, `air_status`, `has_nfo`, `is_new`, `new_episodes`) |
+| `GET` | `/api/retry-queue` | Retry-queue items (attempts, last attempt, outcome, `next_due`, `due`, `terminal`) |
+| `POST` | `/api/files/{id}/rearm` | Grant one more attempt, due at the next sweep (409 if the file has a subtitle) |
 | `POST` | `/api/seen` | Advance `library_seen_at` to now — clears all NEW markers ("Mark all seen") |
 | `GET` | `/api/media/{id}/nfo` | Parsed NFO metadata + raw XML for the viewer modal |
 | `POST` | `/api/scan` | Trigger FS scan |
@@ -161,4 +164,4 @@ SubDL / Wyzie: a 429 whose body marks a **daily** quota (subdl `daily_limit`; wy
 
 ### Retry queue
 
-Failed fetches are recorded per file (`sub_attempts`, `sub_last_attempt`, `sub_last_outcome` at the `fetchSubtitlesForFiles` chokepoint) and re-attempted by `sweepRetryable` after each hourly auto-scan with an escalating backoff — 24 h, 72 h, 7 d, 14 d, 30 d — then go terminal at 6 attempts. Deleting a subtitle by hand re-arms the file (the delete handler resets the columns), so a removed subtitle is never auto-refetched. Design: `docs/superpowers/specs/2026-12-12-retry-queue-design.md`; plan: `docs/superpowers/plans/2026-12-12-retry-queue.md`.
+Failed fetches are recorded per file (`sub_attempts`, `sub_last_attempt`, `sub_last_outcome` at the `fetchSubtitlesForFiles` chokepoint) and re-attempted by `sweepRetryable` after each hourly auto-scan with an escalating backoff — 24 h, 72 h, 7 d, 14 d, 30 d — then go terminal at 6 attempts. Deleting a subtitle by hand re-arms the file (the delete handler resets the columns), so a removed subtitle is never auto-refetched. The Retry tab (`#/retry`, `src/web/js/screens/retry.js`) shows the queue and re-arms per file or all terminal files for the next sweep; there is no immediate fetch. Design: `docs/superpowers/specs/2026-12-12-retry-queue-design.md`; plan: `docs/superpowers/plans/2026-12-12-retry-queue.md`; UI: `docs/superpowers/specs/2026-12-13-retry-queue-ui-design.md`.
