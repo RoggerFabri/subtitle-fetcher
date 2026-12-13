@@ -159,3 +159,115 @@ func TestFailedFetchRecordsAttempt(t *testing.T) {
 		t.Fatalf("after 200-empty: attempts=%d outcome=%q, want 3/none", attempts, outcome)
 	}
 }
+
+func TestRetryBackoff(t *testing.T) {
+	cases := []struct {
+		attempts int
+		want     time.Duration
+		ok       bool
+	}{
+		{0, 0, false},
+		{1, 24 * time.Hour, true},
+		{2, 72 * time.Hour, true},
+		{3, 168 * time.Hour, true},
+		{4, 336 * time.Hour, true},
+		{5, 720 * time.Hour, true},
+		{6, 0, false},
+		{7, 0, false},
+	}
+	for _, c := range cases {
+		d, ok := retryBackoff(c.attempts)
+		if d != c.want || ok != c.ok {
+			t.Errorf("retryBackoff(%d) = (%v, %v), want (%v, %v)", c.attempts, d, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestRetryDue(t *testing.T) {
+	now := time.Now()
+	if !retryDue(now.Add(-25*time.Hour), 1, now) {
+		t.Error("25h after a 1st failure must be due")
+	}
+	if retryDue(now.Add(-23*time.Hour), 1, now) {
+		t.Error("23h after a 1st failure must not be due")
+	}
+	if retryDue(now.Add(-48*time.Hour), 6, now) {
+		t.Error("attempt 6 is terminal, never due")
+	}
+	if retryDue(now.Add(-48*time.Hour), 0, now) {
+		t.Error("attempt 0 was never fetched, never due")
+	}
+}
+
+func TestSweepRetryableEligibility(t *testing.T) {
+	s := newTestServer(t)
+	setSetting(s.db, settingProviderOrder, "subdl")
+	setSetting(s.db, settingSubDLApiKey, "k")
+
+	// Count only requests attributable to the due row's media: subdl queries
+	// per file in several variants, so total hits are not the eligibility signal.
+	var hits int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.RawQuery, "Peppa") {
+			atomic.AddInt32(&hits, 1)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"status":true,"results":[]}`)
+	}))
+	defer srv.Close()
+	s.subdlProv = &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+
+	now := time.Now()
+	// due / fresh / dormant / has-subtitle rows, one per media.
+	rows := []struct {
+		name, media string
+		age         time.Duration
+		attempts    int
+		hasSub      bool
+	}{
+		{"Peppa Pig S04E28.mkv", "Peppa Pig", 48 * time.Hour, 1, false},
+		{"Chappie S01E01.mkv", "Fresh Show", time.Hour, 1, false},
+		{"Dormant S01E01.mkv", "Dormant Show", 48 * time.Hour, 6, false},
+		{"Hassub S01E01.mkv", "Has Sub Show", 48 * time.Hour, 1, true},
+	}
+	var ids []int64
+	for i, r := range rows {
+		mid := insertTestMedia(t, s, r.media, "series")
+		s.db.Exec(`UPDATE media SET imdb_id=? WHERE id=?`, "tt000000"+string(rune('0'+i)), mid)
+		insertTestFile(t, s, mid, "/media/"+r.media, r.hasSub)
+		id := onlyFileIDFor(t, s, mid)
+		ids = append(ids, id)
+		s.db.Exec(`UPDATE files SET sub_attempts=?, sub_last_attempt=?, sub_last_outcome='error' WHERE id=?`,
+			r.attempts, now.Add(-r.age).UTC().Format(time.RFC3339), id)
+	}
+
+	s.sweepRetryable(now)
+
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("HTTP hits = %d, want 1 (only the due row)", got)
+	}
+	attempts, _, outcome := fileRow(t, s.db, ids[0])
+	if attempts != 2 || outcome != "none" {
+		t.Fatalf("due row after sweep = (%d, %q), want (2, none)", attempts, outcome)
+	}
+	for i := 1; i < len(ids); i++ {
+		a, last, _ := fileRow(t, s.db, ids[i])
+		if a != rows[i].attempts || last != now.Add(-rows[i].age).UTC().Format(time.RFC3339) {
+			t.Fatalf("row %d touched: attempts=%d last=%q", i, a, last)
+		}
+	}
+
+	s.sweepRetryable(now.Add(time.Minute))
+	if got := atomic.LoadInt32(&hits); got != 1 {
+		t.Fatalf("HTTP hits after immediate second sweep = %d, want 1 (backoff)", got)
+	}
+}
+
+func onlyFileIDFor(t *testing.T, s *server, mediaID int64) int64 {
+	t.Helper()
+	var id int64
+	if err := s.db.QueryRow(`SELECT id FROM files WHERE media_id=?`, mediaID).Scan(&id); err != nil {
+		t.Fatalf("select file id for media %d: %v", mediaID, err)
+	}
+	return id
+}

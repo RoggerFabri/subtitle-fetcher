@@ -84,6 +84,11 @@ func (p *mediaPoller) runPoll() {
 	}
 
 	p.fetchNewFiles(knownPaths)
+
+	if p.s.ctx.Err() != nil {
+		return
+	}
+	p.s.sweepRetryable(time.Now())
 }
 
 func (p *mediaPoller) knownFilePaths() map[string]struct{} {
