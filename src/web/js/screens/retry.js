@@ -7,6 +7,7 @@ import { esc, relTime, setBusy, toast } from '../utils.js';
 
 let root = null;
 let terminalIds = [];
+let loadId = 0;
 
 export function mount(el) {
   root = el;
@@ -26,6 +27,7 @@ export function mount(el) {
 }
 
 export function unmount() {
+  loadId++;
   root = null;
   terminalIds = [];
 }
@@ -33,9 +35,14 @@ export function unmount() {
 async function load() {
   const body = root?.querySelector('[data-body]');
   if (!body) return;
+  const id = ++loadId;
   try {
-    render((await apiGetRetryQueue()).items || []);
+    const { items } = await apiGetRetryQueue();
+    if (id === loadId) render(items);
   } catch (err) {
+    if (id !== loadId) return;
+    terminalIds = [];
+    root.querySelector('[data-act="rearm-all"]').hidden = true;
     body.innerHTML = `<p class="text-dim">${esc(err.message)}</p>`;
   }
 }
@@ -66,7 +73,7 @@ function render(items) {
 
 function rowHTML(it) {
   const next = it.terminal
-    ? '<span class="text-dim">terminal — 6 attempts</span>'
+    ? '<span class="text-dim">terminal</span>'
     : esc(relTime(it.next_due));
   const rearm = it.terminal || !it.due
     ? `<button type="button" class="button button--quiet" data-act="rearm" data-id="${it.id}">Re-arm</button>`
@@ -92,16 +99,17 @@ async function onClick(e) {
   setBusy(btn, true);
   try {
     if (btn.dataset.act === 'rearm-all') {
+      const ids = terminalIds;
       let failed = 0;
-      for (const id of terminalIds) {
+      for (const id of ids) {
         try {
           await apiRearmFile(id);
         } catch {
           failed++;
         }
       }
-      toast(failed ? `Re-armed ${terminalIds.length - failed}, ${failed} failed`
-        : `Re-armed ${terminalIds.length} file(s) for the next sweep`, { type: failed ? 'error' : 'success' });
+      toast(failed ? `Re-armed ${ids.length - failed}, ${failed} failed`
+        : `Re-armed ${ids.length} file(s) for the next sweep`, { type: failed ? 'error' : 'success' });
     } else {
       await apiRearmFile(Number(btn.dataset.id));
       toast('Re-armed for the next sweep');

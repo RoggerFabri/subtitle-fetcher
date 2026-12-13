@@ -41,6 +41,12 @@ func seedQueueFile(t *testing.T, s *server, mediaID int64, path string, hasSub b
 	return id
 }
 
+func TestRetryQueueEndpointEmpty(t *testing.T) {
+	if items := queueItems(t, newTestServer(t)); items == nil || len(items) != 0 {
+		t.Fatalf("empty queue must be a JSON array, got %#v", items)
+	}
+}
+
 func TestRetryQueueEndpoint(t *testing.T) {
 	s := newTestServer(t)
 	mid := insertTestMedia(t, s, "Peppa Pig", "series")
@@ -83,6 +89,7 @@ func TestRearmFile(t *testing.T) {
 	two := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E28.mkv", false, 2, time.Now().Add(-48*time.Hour))
 	six := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E29.mkv", false, 6, time.Now().Add(-48*time.Hour))
 	hassub := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E30.mkv", true, 1, time.Now().Add(-48*time.Hour))
+	freshlyFailed := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E31.mkv", false, 8, time.Now())
 
 	rearm := func(id int64) int {
 		w := httptest.NewRecorder()
@@ -119,5 +126,21 @@ func TestRearmFile(t *testing.T) {
 	}
 	if code := rearm(999999); code != http.StatusNotFound {
 		t.Fatalf("rearm(unknown) = %d, want 404", code)
+	}
+
+	// Simulate a competing fetch winning at write time. SQLite skips the
+	// stale write without returning an error, just as a lost update would.
+	if _, err := s.db.Exec(`CREATE TRIGGER subtitle_arrives BEFORE UPDATE OF sub_attempts ON files
+		BEGIN
+			UPDATE files SET has_subtitle=1 WHERE id=OLD.id;
+			SELECT RAISE(IGNORE);
+		END`); err != nil {
+		t.Fatal(err)
+	}
+	if code := rearm(freshlyFailed); code != http.StatusConflict {
+		t.Fatalf("rearm after subtitle arrives = %d, want 409", code)
+	}
+	if n, _, outcome := fileRow(t, s.db, freshlyFailed); n != 8 || outcome != "error" {
+		t.Fatalf("lost re-arm changed retry state to (%d, %q)", n, outcome)
 	}
 }

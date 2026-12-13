@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	"net/http"
 	"path/filepath"
 	"sort"
@@ -43,7 +44,7 @@ func (s *server) handleRetryQueue(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	now := time.Now()
-	var items []retryQueueItem
+	items := []retryQueueItem{}
 	for rows.Next() {
 		var (
 			it                                retryQueueItem
@@ -62,12 +63,13 @@ func (s *server) handleRetryQueue(w http.ResponseWriter, r *http.Request) {
 		it.Season, it.Episode = season, episode
 		it.LastAt, it.Outcome = last, outcome
 		it.MediaName, it.MediaType = mname, mtype
-		it.Terminal = !retryDue(ts, it.Attempts, now) && !retryActive(it.Attempts)
 		if d, ok := retryBackoff(it.Attempts); ok {
 			due := ts.Add(d)
 			formatted := due.UTC().Format(time.RFC3339)
 			it.NextDue = &formatted
 			it.Due = retryDue(ts, it.Attempts, now)
+		} else {
+			it.Terminal = true
 		}
 		items = append(items, it)
 	}
@@ -86,43 +88,37 @@ func (s *server) handleRetryQueue(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, map[string]any{"items": items})
 }
 
-// retryActive: attempts below the terminal count can still come due.
-func retryActive(attempts int) bool {
-	_, ok := retryBackoff(attempts)
-	return ok
-}
-
 func (s *server) handleRearmFile(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		jsonError(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	var attempts, hasSub int
-	var last string
-	err = s.db.QueryRow(`SELECT sub_attempts, has_subtitle, sub_last_attempt FROM files WHERE id=?`, id).
-		Scan(&attempts, &hasSub, &last)
-	if err != nil {
+	var previous int
+	err = s.db.QueryRow(`SELECT sub_attempts FROM files WHERE id=?`, id).Scan(&previous)
+	if err == sql.ErrNoRows {
 		jsonError(w, "file not found", http.StatusNotFound)
 		return
 	}
-	if hasSub == 1 {
-		jsonError(w, "file already has a subtitle", http.StatusConflict)
+	if err != nil {
+		jsonError(w, "file lookup failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
 	// One more attempt, due at the next sweep: push last_attempt past the due
 	// line for the current count; terminal files drop to 5 so they get exactly
 	// one more chance before going terminal again. A never-attempted row (0)
 	// becomes 1 — the sweep's prefilter requires attempts > 0.
-	if attempts < 1 {
-		attempts = 1
-	}
-	if attempts > 5 {
-		attempts = 5
-	}
+	attempts := min(max(previous, 1), 5)
 	d, _ := retryBackoff(attempts)
-	if _, err := s.db.Exec(`UPDATE files SET sub_attempts=?, sub_last_attempt=?, sub_last_outcome='' WHERE id=?`,
-		attempts, time.Now().Add(-d-time.Minute).UTC().Format(time.RFC3339), id); err != nil {
+	// Don't overwrite a fetch that completed while we computed the backoff.
+	err = s.db.QueryRow(`UPDATE files SET sub_attempts=?, sub_last_attempt=?, sub_last_outcome=''
+		WHERE id=? AND has_subtitle=0 AND sub_attempts=? RETURNING sub_attempts`,
+		attempts, time.Now().Add(-d-time.Minute).UTC().Format(time.RFC3339), id, previous).Scan(&attempts)
+	if err == sql.ErrNoRows {
+		jsonError(w, "The file changed or already has a subtitle. Refresh the queue.", http.StatusConflict)
+		return
+	}
+	if err != nil {
 		jsonError(w, "rearm failed: "+err.Error(), http.StatusInternalServerError)
 		return
 	}

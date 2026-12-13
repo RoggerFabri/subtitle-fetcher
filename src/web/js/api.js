@@ -18,7 +18,10 @@ export async function apiGetRetryQueue() {
 
 export async function apiRearmFile(id) {
   const res = await fetch(`/api/files/${id}/rearm`, { method: 'POST' });
-  if (!res.ok) throw new Error(await res.text() || 'Failed to re-arm file');
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to re-arm file');
+  }
   return res.json();
 }
 
