@@ -79,31 +79,25 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		return flush(false), "none"
 	}
 
-	// Narrow to results that encode the correct episode number, then apply keyword matching.
-	candidates := results
-	if mediaType == "series" && hasSE && !isSpecial {
-		var epMatched []map[string]any
-		for _, r := range results {
-			rel, _ := r["release"].(string)
-			if containsEpisode(rel, season, episode) {
-				epMatched = append(epMatched, r)
-			}
-		}
-		if len(epMatched) > 0 {
-			candidates = epMatched
-		}
-	}
-	best := candidates[0]
-	for _, r := range candidates {
+	// Pick the result that encodes the correct episode: explicit correct
+	// episodes first, unnumbered releases only as a fallback for a normal
+	// single-episode target, never a differently-numbered episode.
+	names := make([]string, len(results))
+	for i, r := range results {
 		rel, _ := r["release"].(string)
-		if matchesKeywords(rel, keywords) {
-			best = r
-			break
-		}
+		names[i] = rel
 	}
+	if mediaType == "movie" {
+		stem = ""
+	}
+	idx := chooseEpisodeResult(stem, names, keywords)
+	if idx < 0 {
+		lines = append(lines, "\n  No result matches the requested episode.")
+		return flush(false), "none"
+	}
+	best := results[idx]
 
-	rel, _ := best["release"].(string)
-	lines = append(lines, fmt.Sprintf("\n  Selected: %s", rel))
+	lines = append(lines, fmt.Sprintf("\n  Selected: %s", names[idx]))
 
 	rawURL, _ := best["url"].(string)
 	if rawURL == "" {

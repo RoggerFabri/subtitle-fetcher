@@ -53,6 +53,7 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	var label string
 
 	if mediaType == "movie" {
+		stem = "" // No episode filtering for movies, including multi-SRT ZIPs.
 		label = "imdb_id"
 		if imdbID != "" {
 			results, err = p.search(map[string]string{
@@ -154,41 +155,25 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		return flush(false), "none"
 	}
 
-	// Narrow to results that encode the correct episode number, then apply keyword matching.
-	isSpecial := !hasSE || season == 0
-	candidates := results
-	if hasSE && !isSpecial {
-		var epMatched []map[string]any
-		for _, r := range results {
-			rel, _ := r["release_name"].(string)
-			if rel == "" {
-				rel, _ = r["name"].(string)
-			}
-			if containsEpisode(rel, season, episode) {
-				epMatched = append(epMatched, r)
-			}
-		}
-		if len(epMatched) > 0 {
-			candidates = epMatched
-		}
-	}
-	best := candidates[0]
-	for _, r := range candidates {
+	// Pick the result that encodes the correct episode: explicit correct
+	// episodes first, unnumbered releases only as a fallback for a normal
+	// single-episode target, never a differently-numbered episode.
+	names := make([]string, len(results))
+	for i, r := range results {
 		rel, _ := r["release_name"].(string)
 		if rel == "" {
 			rel, _ = r["name"].(string)
 		}
-		if matchesKeywords(rel, keywords) {
-			best = r
-			break
-		}
+		names[i] = rel
 	}
+	idx := chooseEpisodeResult(stem, names, keywords)
+	if idx < 0 {
+		lines = append(lines, "\n  No result matches the requested episode.")
+		return flush(false), "none"
+	}
+	best := results[idx]
 
-	rel, _ := best["release_name"].(string)
-	if rel == "" {
-		rel, _ = best["name"].(string)
-	}
-	lines = append(lines, fmt.Sprintf("\n  Selected: %s", rel))
+	lines = append(lines, fmt.Sprintf("\n  Selected: %s", names[idx]))
 
 	urlVal, ok := best["url"].(string)
 	if !ok {
@@ -224,7 +209,7 @@ func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	lines = append(lines, fmt.Sprintf("\n  ZIP bytes: %d (Content-Length: %d, Encoding: %q)",
 		len(data), resp.ContentLength, resp.Header.Get("Content-Encoding")))
 
-	srt, err := extractSRTFromZip(data)
+	srt, err := extractSRTForStem(data, stem)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  SRT extract failed: %v", err))
 		return flush(false), "error"

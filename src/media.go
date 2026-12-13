@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 )
 
@@ -13,9 +12,8 @@ var (
 	videoExts    = map[string]bool{".mkv": true, ".mp4": true, ".avi": true, ".mov": true, ".m4v": true, ".wmv": true}
 	subtitleExts = []string{".srt", ".ass", ".ssa", ".sub"}
 
-	seRegex        = regexp.MustCompile(`[Ss](\d+)[Ee](\d+)`)
-	afterSERegex   = regexp.MustCompile(`[Ss]\d+[Ee]\d+(.*)`)
 	seasonFolderRe = regexp.MustCompile(`(?i)^season\s*\d+$`)
+	spacedDashRe   = regexp.MustCompile(`(^|\s)-(\s|$)`)
 	nonWordRe      = regexp.MustCompile(`[^\w\s]`)
 	parensRe       = regexp.MustCompile(`\(.*?\)|\[.*?\]`)
 	multiSpaceRe   = regexp.MustCompile(`\s+`)
@@ -73,15 +71,16 @@ func subtitleNameFor(videoName string, names map[string]string) string {
 	return ""
 }
 
+// parseSeasonEpisode returns the first season/episode pair a name encodes
+// (S01E13 or 1x13), boundary-safe: E13 never reads as E139 and "1x05" never
+// matches inside "11x05". For bundles (S01E39E40) it returns the first
+// episode; use multiEpisode to detect them.
 func parseSeasonEpisode(name string) (season, episode int, ok bool) {
-	m := seRegex.FindStringSubmatch(name)
-	if m == nil {
-		return
+	ref := parseEpisodeRef(name)
+	if !ref.ok {
+		return 0, 0, false
 	}
-	season, _ = strconv.Atoi(m[1])
-	episode, _ = strconv.Atoi(m[2])
-	ok = true
-	return
+	return ref.season, ref.episodes[0], true
 }
 
 func showNameFromFolder(dir string) string {
@@ -93,16 +92,26 @@ func showNameFromFolder(dir string) string {
 	return strings.TrimSpace(multiSpaceRe.ReplaceAllString(name, " "))
 }
 
+// episodeTitleFromStem returns the episode title words between the
+// season/episode token and the first quality/codec/release tag:
+// "Peppa.Pig.S08E52.House.Rules.1080p.WEBRip.10bit.EAC3.2.0.x265-iVy"
+// yields "House Rules". Bundles and stems with no title words (metadata
+// only) yield "" — callers must not guess a title for them.
 func episodeTitleFromStem(stem string) string {
-	m := afterSERegex.FindStringSubmatch(stem)
-	if m == nil {
+	ref := parseEpisodeRef(stem)
+	if !ref.ok || ref.multi {
 		return ""
 	}
-	rest := parensRe.ReplaceAllString(m[1], " ")
-	rest = nonWordRe.ReplaceAllString(rest, " ")
-	words := strings.Fields(rest)
-	if len(words) > 0 && len(words[0]) <= 2 {
-		words = words[1:]
+	rest := parensRe.ReplaceAllString(stem[ref.end:], " ")
+	rest = spacedDashRe.ReplaceAllString(rest, " ") // " - " separators, not glued tags like x265-iVy
+	var words []string
+	for _, token := range strings.FieldsFunc(rest, func(r rune) bool {
+		return r == '.' || r == '_' || r == '/' || r == ',' || r == ' ' || r == '\t'
+	}) {
+		if isTitleTag(token) {
+			break // quality/release-group tags start here; titles come first
+		}
+		words = append(words, token)
 	}
 	return strings.Join(words, " ")
 }

@@ -337,6 +337,7 @@ type openSubtitlesProvider struct {
 	username, password, apiKey string
 	cl                         *client
 	blocker                    dailyBlocker
+	catalog                    episodeCatalog
 	mu                         sync.Mutex
 }
 
@@ -617,6 +618,9 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 			lines = append(lines, fmt.Sprintf("  [%s] error: %v", strat.label, err))
 			continue
 		}
+		if mediaType == "series" {
+			res = numberedSubtitles(res, stem, imdbID, epTitle, season, episode)
+		}
 		lines = append(lines, fmt.Sprintf("  [%s] %d result(s)", strat.label, len(res)))
 		if len(res) > 0 {
 			subtitles = res
@@ -650,35 +654,11 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 		return flush(false), "none"
 	}
 
-	dlLink, err := p.cl.requestDownload(fid)
+	name, err := p.DownloadCandidate(strconv.Itoa(fid), videoPath)
 	if err != nil {
-		lines = append(lines, fmt.Sprintf("  Download request failed: %v", err))
+		lines = append(lines, fmt.Sprintf("  Download failed: %v", err))
 		return flush(false), providerFailure(err)
 	}
-
-	dlResp, err := http.Get(dlLink) //nolint:noctx
-	if err != nil {
-		lines = append(lines, fmt.Sprintf("  Failed to fetch subtitle content: %v", err))
-		return flush(false), providerFailure(err)
-	}
-	defer dlResp.Body.Close()
-	if dlResp.StatusCode < 200 || dlResp.StatusCode >= 300 {
-		lines = append(lines, fmt.Sprintf("  Download failed: HTTP %d", dlResp.StatusCode))
-		return flush(false), "error"
-	}
-
-	data, err := io.ReadAll(dlResp.Body)
-	if err != nil {
-		lines = append(lines, fmt.Sprintf("  Failed to read subtitle content: %v", err))
-		return flush(false), "error"
-	}
-
-	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
-	if err := os.WriteFile(outPath, data, 0o644); err != nil {
-		lines = append(lines, fmt.Sprintf("  Failed to write subtitle: %v", err))
-		return flush(false), "error"
-	}
-
-	lines = append(lines, fmt.Sprintf("  Saved: %s", filepath.Base(outPath)))
+	lines = append(lines, fmt.Sprintf("  Saved: %s", name))
 	return flush(true), ""
 }

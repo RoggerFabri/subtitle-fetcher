@@ -38,6 +38,7 @@ type subtitleProvider interface {
 // The outcome is "error" when any provider erred, else "none".
 func fetchWithProviders(videoPath, show string, keywords []string, imdbID, mediaType string, providers []subtitleProvider, printMu *sync.Mutex, trace *[]providerAttempt) (bool, string) {
 	sawError, searched := false, false
+	var fallback *openSubtitlesProvider
 	for _, p := range providers {
 		ok, outcome := p.FetchSubtitle(videoPath, show, keywords, imdbID, mediaType, printMu)
 		if ok {
@@ -52,10 +53,26 @@ func fetchWithProviders(videoPath, show string, keywords []string, imdbID, media
 		switch outcome {
 		case "none":
 			searched = true
+			if os, ok := p.(*openSubtitlesProvider); ok && mediaType == "series" {
+				fallback = os
+			}
 		case "skipped":
 			// A provider without a required identifier didn't search.
 		default:
 			sawError = true
+		}
+	}
+	// A later provider's numbered match always beats alternate numbering.
+	// Don't call OpenSubtitles again after a quota or transport failure.
+	if fallback != nil {
+		if outcome := fallback.fetchAlternate(videoPath, imdbID); outcome != "" {
+			if trace != nil {
+				*trace = append(*trace, providerAttempt{fallback.Name(), outcome})
+			}
+			if outcome == "downloaded" {
+				return true, ""
+			}
+			sawError = sawError || outcome != "none"
 		}
 	}
 	if sawError || !searched {
@@ -64,33 +81,50 @@ func fetchWithProviders(videoPath, show string, keywords []string, imdbID, media
 	return false, "none"
 }
 
-// extractSRTFromZip returns the content of the first .srt file found in a ZIP archive.
+// Movies and manually selected downloads keep their first-SRT behavior.
 func extractSRTFromZip(data []byte) ([]byte, error) {
+	return extractSRTForStem(data, "")
+}
+
+func extractSRTForStem(data []byte, stem string) ([]byte, error) {
 	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
 		return nil, err
 	}
+	target := parseEpisodeRef(stem)
+	var chosen, single *zip.File
+	count := 0
 	for _, f := range r.File {
-		if strings.ToLower(filepath.Ext(f.Name)) == ".srt" {
-			rc, err := f.Open()
-			if err != nil {
-				return nil, err
+		if !strings.EqualFold(filepath.Ext(f.Name), ".srt") {
+			continue
+		}
+		if stem == "" {
+			chosen = f
+			break
+		}
+		count++
+		ref := parseEpisodeRef(filepath.Base(f.Name))
+		if !ref.ok {
+			single = f
+		} else if episodeCompatibleRef(target, ref) {
+			if chosen != nil {
+				return nil, fmt.Errorf("multiple subtitles match this episode")
 			}
-			defer rc.Close()
-			return io.ReadAll(rc)
+			chosen = f
 		}
 	}
-	return nil, fmt.Errorf("no .srt file in ZIP")
-}
-
-// containsEpisode reports whether a release name encodes the given season+episode.
-// Handles the common S01E01 and 1x01 patterns.
-func containsEpisode(release string, season, episode int) bool {
-	r := strings.ToLower(release)
-	if strings.Contains(r, fmt.Sprintf("s%02de%02d", season, episode)) {
-		return true
+	if chosen == nil && count == 1 {
+		chosen = single
 	}
-	return strings.Contains(r, fmt.Sprintf("%dx%02d", season, episode))
+	if chosen == nil {
+		return nil, fmt.Errorf("no matching .srt file in ZIP")
+	}
+	rc, err := chosen.Open()
+	if err != nil {
+		return nil, err
+	}
+	defer rc.Close()
+	return io.ReadAll(rc)
 }
 
 // matchesKeywords reports whether text contains any of the given keywords (case-insensitive).
