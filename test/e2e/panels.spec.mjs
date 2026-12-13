@@ -3,16 +3,19 @@ import { openLibrary } from './library.mjs';
 
 // A chevron labelled “Close” is still the wrong visual cue. Check the rendered
 // strokes on both diagonals without pinning the SVG path string or the theme.
-async function expectClose(button) {
-  const svg = button.locator('svg');
-  await expect(svg).toBeVisible();
-  const cross = await svg.evaluate(icon => {
+async function expectClose(panel) {
+  const button = panel.getByRole('button', { name: /^Close/ });
+  await expect(button.locator('svg')).toBeVisible();
+  // File and artwork responses replace the header, but not the panel.
+  const cross = await panel.evaluate(root => {
+    const icon = root.querySelector('button[aria-label^="Close"] svg');
     const { width, height } = icon.viewBox.baseVal;
     const strokes = [...icon.querySelectorAll('path, line')];
     return [[.35, .35], [.65, .35], [.35, .65], [.65, .65]].every(([x, y]) =>
       strokes.some(stroke => stroke.isPointInStroke(new DOMPoint(x * width, y * height))));
   });
   expect(cross, 'Close should display an ×').toBe(true);
+  return button;
 }
 
 async function edges(panel) {
@@ -40,14 +43,12 @@ for (const width of [375, 1024, 1440]) {
     test('Activity keeps the movie panel edges and Back only leaves the selected run', async ({ page }) => {
       await page.getByRole('link', { name: 'Paper Lanterns' }).click();
       const movie = page.getByRole(width < 1024 ? 'dialog' : 'complementary', { name: 'Title details' });
-      const closeMovie = movie.getByRole('button', { name: /Close/ });
-      await expectClose(closeMovie);
+      const closeMovie = await expectClose(movie);
       const bounds = await edges(movie);
       await movie.getByRole('button', { name: 'Activity' }).click();
       const activity = page.getByRole('complementary', { name: 'Activity' });
       expect(await edges(activity)).toEqual(bounds);
-      const closeActivity = activity.getByRole('button', { name: 'Close activity' });
-      await expectClose(closeActivity);
+      const closeActivity = await expectClose(activity);
 
       const run = activity.getByRole('button', { name: /Automatic retry/ });
       await run.click();
@@ -61,8 +62,7 @@ for (const width of [375, 1024, 1440]) {
 
       const retries = await openRetries(page);
       expect(await edges(retries)).toEqual(bounds);
-      const closeRetries = retries.getByRole('button', { name: /Close/ });
-      await expectClose(closeRetries);
+      const closeRetries = await expectClose(retries);
       await closeRetries.click();
       await expect(page).toHaveURL(/#\/missing$/);
       await expect(page.getByRole('link', { name: /Automatic retries/ })).toBeFocused();
