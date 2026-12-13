@@ -113,6 +113,15 @@ func metadataNumber(fd map[string]any, key string) int {
 	return 0
 }
 
+// Only strip a quoted series prefix when it agrees with the parent title.
+func resultEpisodeTitle(fd map[string]any) string {
+	name, _ := fd["title"].(string)
+	if parent, _ := fd["parent_title"].(string); parent != "" {
+		name = strings.TrimPrefix(name, `"`+parent+`" `)
+	}
+	return normalizeTitle(name)
+}
+
 // A constrained search can still return a different episode. Reject explicit
 // contradictions before ranking results by download count.
 func numberedSubtitles(rows []map[string]any, stem, imdbID, title string, season, episode int) []map[string]any {
@@ -133,7 +142,7 @@ func numberedSubtitles(rows []map[string]any, stem, imdbID, title string, season
 		if fd["episode_number"] != nil && metadataNumber(fd, "episode_number") != episode {
 			continue
 		}
-		if name, _ := fd["title"].(string); title != "" && name != "" && normalizeTitle(name) != title {
+		if name := resultEpisodeTitle(fd); title != "" && name != "" && name != title {
 			continue
 		}
 		if files, _ := attrs(row)["files"].([]any); len(files) != 1 {
@@ -172,11 +181,10 @@ func (p *openSubtitlesProvider) fetchAlternate(videoPath, imdbID string) string 
 	target := fmt.Sprintf("S%02dE%02d", ep.season, ep.number)
 	for _, sub := range results {
 		fd := featureDetails(sub)
-		name, _ := fd["title"].(string)
 		files, _ := attrs(sub)["files"].([]any)
 		if len(files) != 1 || metadataNumber(fd, "parent_imdb_id") != series || metadataNumber(fd, "feature_id") != ep.featureID ||
 			metadataNumber(fd, "season_number") != ep.season || metadataNumber(fd, "episode_number") != ep.number ||
-			normalizeTitle(name) != title || !episodeCompatible(target, attrString(sub, "release")) {
+			resultEpisodeTitle(fd) != title || !episodeCompatible(target, attrString(sub, "release")) {
 			continue
 		}
 		if id, ok := fileID(sub); ok && id > 0 && downloadCount(sub) > count {

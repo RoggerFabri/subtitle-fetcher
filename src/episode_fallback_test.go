@@ -39,7 +39,7 @@ func TestEpisodeFallbackAfterAllNumberedSearches(t *testing.T) {
 			if q.Get("id") != "813" || q.Has("episode_number") || q.Has("season_number") {
 				t.Errorf("wrong fallback query: %v", q)
 			}
-			fmt.Fprint(w, `{"data":[{"attributes":{"release":"Peppa.Pig.S08E50","feature_details":{"feature_type":"Episode","feature_id":813,"parent_imdb_id":426769,"season_number":8,"episode_number":50,"title":"House Rules"},"files":[{"file_id":81}]}}]}`)
+			fmt.Fprint(w, `{"data":[{"attributes":{"release":"Peppa.Pig.S08E50","feature_details":{"feature_type":"Episode","feature_id":813,"parent_imdb_id":426769,"parent_title":"Peppa Pig","season_number":8,"episode_number":50,"title":"\"Peppa Pig\" House Rules"},"files":[{"file_id":81}]}}]}`)
 		case "/download":
 			var req struct {
 				ID int `json:"file_id"`
@@ -93,17 +93,21 @@ func TestNumberedEpisodeRejectsContradictoryMetadata(t *testing.T) {
 		{"attributes":{"feature_details":{"parent_imdb_id":426769,"title":"Other"},"files":[{"file_id":1}]}},
 		{"attributes":{"feature_details":{"parent_imdb_id":1,"title":"House Rules"},"files":[{"file_id":2}]}},
 		{"attributes":{"feature_details":{"episode_number":50,"title":"House Rules"},"files":[{"file_id":3}]}},
-		{"attributes":{"feature_details":{"parent_imdb_id":426769,"episode_number":52,"title":"House Rules"},"files":[{"file_id":4}]}}
+		{"attributes":{"feature_details":{"parent_imdb_id":426769,"episode_number":52,"title":"House Rules"},"files":[{"file_id":4}]}},
+		{"attributes":{"feature_details":{"parent_imdb_id":426769,"episode_number":52,"parent_title":"Peppa Pig","title":"\"Peppa Pig\" House Rules"},"files":[{"file_id":5}]}},
+		{"attributes":{"feature_details":{"parent_imdb_id":426769,"episode_number":52,"parent_title":"Peppa Pig","title":"\"Other\" House Rules"},"files":[{"file_id":6}]}}
 	]`), &rows)
 	if err != nil {
 		t.Fatal(err)
 	}
 	got := numberedSubtitles(rows, "Peppa Pig S08E52 House Rules", "0426769", "House Rules", 8, 52)
-	if len(got) != 1 {
-		t.Fatalf("expected one compatible release: %v", got)
+	if len(got) != 2 {
+		t.Fatalf("expected bare and show-prefixed titles: %v", got)
 	}
-	if id, _ := fileID(got[0]); id != 4 {
-		t.Fatalf("selected conflicting release %d", id)
+	for i, row := range got {
+		if id, _ := fileID(row); id != 4+i {
+			t.Fatalf("selected conflicting release %d", id)
+		}
 	}
 }
 
