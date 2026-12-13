@@ -130,7 +130,7 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia, run act
 					s.db.QueryRow(`SELECT sub_retry_at FROM files WHERE id=? AND sub_last_outcome='error'`, file.ID).Scan(&prevRetryAt)
 					override := deferralOverride(trace, providers, prevRetryAt, checked)
 					s.db.Exec(`UPDATE files SET sub_last_attempt=?, sub_last_outcome='error', sub_retry_at=? WHERE id=? AND has_subtitle=0 AND sub_attempts<6`,
-						checked.Format(time.RFC3339), override.Format(time.RFC3339), file.ID)
+						checked.Format(time.RFC3339), override.UTC().Format(time.RFC3339), file.ID)
 				}
 			}
 			s.recordActivity(run, media, file, outcome, trace)

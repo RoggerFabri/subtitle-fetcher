@@ -99,6 +99,9 @@ func TestWyzieDownloadQuotaDefersUntilReset(t *testing.T) {
 	if len(rows) != 1 || rows[0].Attempts != 0 || rows[0].NextDue == nil || *rows[0].NextDue != reset.Format(time.RFC3339) {
 		t.Fatalf("download quota did not survive the search: %+v", rows)
 	}
+	if _, _, _, stored := fileRow(t, s.db, rows[0].ID); stored != reset.Format(time.RFC3339) {
+		t.Fatalf("stored deadline %q must match the UTC sweep cutoff %q", stored, reset.Format(time.RFC3339))
+	}
 	files := activityGET[activityFile](t, s, "/"+run.id)
 	if len(files) != 1 || len(files[0].Attempts) != 1 || files[0].Attempts[0].Outcome != "quota" {
 		t.Fatalf("download quota absent from activity: %+v", files)

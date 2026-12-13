@@ -377,7 +377,8 @@ func TestDeferralQuotaUsesResetDeadline(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	reset := time.Now().Add(3 * time.Hour)
+	// A provider's local offset must not affect the sweep's UTC text comparison.
+	reset := time.Now().Add(3 * time.Hour).In(time.FixedZone("UTC+9", 9*60*60))
 	p := &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
 	p.blocker.set(reset)
 	s.subdlProv = p
