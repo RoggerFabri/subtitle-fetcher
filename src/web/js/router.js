@@ -29,6 +29,7 @@ export function parseHash(hash) {
 // A title opens over the screen it came from, so the route remembers that
 // screen as `base`; the base stays mounted (and scrolled) underneath.
 export function nextRoute(prev, parsed) {
+  if (parsed.name === 'retry') return { ...parsed, base: 'missing' };
   if (parsed.name === 'title') {
     return { ...parsed, base: prev ? prev.base : 'library' };
   }
@@ -45,7 +46,7 @@ export function syncFromLocation() {
 }
 
 // In-app navigation pushes entries tagged { sf: true }: an entry with that tag
-// always has an in-app entry before it, which is what closeTitle relies on.
+// always has an in-app entry before it, which is what closePanel relies on.
 export function startRouter() {
   window.addEventListener('popstate', syncFromLocation);
   document.addEventListener('click', (e) => {
@@ -60,6 +61,7 @@ export function startRouter() {
 // Title → title replaces the entry, so one close always returns to the list.
 export function navigate(hash) {
   if (location.hash === hash) return;
+  if (state.route.name === 'retry' && hash === '#/missing') return closePanel();
   if (state.route.name === 'title' && parseHash(hash).name === 'title') {
     history.replaceState(history.state, '', hash);
   } else {
@@ -68,10 +70,9 @@ export function navigate(hash) {
   syncFromLocation();
 }
 
-// Closing a title goes back when the title was opened in-app, so the phone back
-// button and the close button agree; a deep link replaces itself with the base.
-export function closeTitle() {
-  if (state.route.name !== 'title') return;
+// Panel close agrees with phone Back. A deep link has no in-app history.
+export function closePanel() {
+  if (!['title', 'retry'].includes(state.route.name)) return;
   if (history.state?.sf) {
     history.back();
   } else {

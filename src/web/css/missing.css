@@ -1,43 +1,13 @@
-/* Missing screen: the letterboxed hero band, the first-run checklist and the
-   type toggle. Scoped under .screen-missing; colours and type come from tokens. */
-
-/* A quiet status row, not a billboard: count left, button right, one line. */
 .screen-missing .missing-hero {
-  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3) var(--s-4);
-  padding: var(--s-4);
-  margin-bottom: var(--s-5);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--letterbox);
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
 }
 
-/* The hero is the one place .subtitle-text is used; at row scale the
-   2px cinema outline reads as blur, so it drops to 1px. */
-.screen-missing .missing-hero .subtitle-text {
-  font-size: var(--fs-25);
-  text-align: left;
-  text-shadow:
-    -1px -1px 0 var(--edge), 1px -1px 0 var(--edge),
-    1px 1px 0 var(--edge), -1px 1px 0 var(--edge);
-}
-
-/* Letterbox bars, like a cinema screen. */
-.screen-missing .missing-hero::before,
-.screen-missing .missing-hero::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 10px;
-  background: var(--edge);
-}
-.screen-missing .missing-hero::before { top: 0; }
-.screen-missing .missing-hero::after { bottom: 0; }
+.missing-hero .button { min-width: 90px; }
+.missing-hero p { margin-top: var(--s-1); }
 
 /* Switcher and type toggle sit side by side; on a phone they wrap rather
    than crowd each other. */
@@ -47,6 +17,24 @@
   align-items: center;
   gap: var(--s-2);
   margin-bottom: var(--s-4);
+}
+
+.screen-missing .missing-types {
+  border: none;
+  padding: 0;
+  gap: var(--s-4);
+  order: -1;
+  margin-right: auto;
+}
+.missing-types button {
+  min-height: var(--tap);
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+.missing-types button[aria-pressed="true"] {
+  border-color: var(--caption);
+  background: transparent;
 }
 
 /* First-run checklist: numbered steps, hairline-separated, check when done. */
@@ -91,8 +79,7 @@
 .screen-missing .setup-label { flex: 1; min-width: 0; }
 
 @media (max-width: 719px) {
-  .screen-missing .missing-hero { padding: var(--s-4) var(--s-3); }
-  .screen-missing .missing-hero .button { flex: 1 1 100%; }
+  .screen-missing { padding-top: var(--s-4); }
 }
 
 @media (min-width: 720px) {

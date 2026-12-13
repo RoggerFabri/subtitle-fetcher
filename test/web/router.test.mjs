@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, nextRoute, navigate, closeTitle, syncFromLocation } from '../../src/web/js/router.js';
+import { parseHash, nextRoute, navigate, closePanel, syncFromLocation } from '../../src/web/js/router.js';
 import { state } from '../../src/web/js/state.js';
 
 // Minimal browser history: a stack of {state, hash}; back() moves the index
@@ -29,6 +29,23 @@ test('empty and unknown hashes go to library', () => {
 test('missing hash opens the missing screen', () => {
   assert.deepEqual(parseHash('#/missing'), { name: 'missing', params: {} });
   assert.deepEqual(parseHash(''), { name: 'library', params: {} });
+});
+
+test('a bookmarked retry panel closes onto Missing without leaving the app', () => {
+  fakeBrowser('#/retry');
+  assert.equal(state.route.base, 'missing');
+  closePanel();
+  assert.equal(location.hash, '#/missing');
+  assert.equal(history.length, 1);
+});
+
+test('retry opens over Missing and closes in one history step', () => {
+  fakeBrowser('#/missing');
+  navigate('#/retry');
+  assert.equal(state.route.base, 'missing');
+  closePanel();
+  assert.equal(state.route.name, 'missing');
+  assert.equal(history.length, 2);
 });
 
 test('titles opened over missing keep missing as base', () => {
@@ -76,14 +93,14 @@ test('one close returns to the list after moving between titles', () => {
   navigate('#/title/1');
   navigate('#/title/2');
   assert.deepEqual([state.route.name, state.route.params.id], ['title', 2]);
-  closeTitle();
+  closePanel();
   assert.equal(state.route.name, 'library');
   assert.equal(location.hash, '#/library');
 });
 
 test('closing a deep-linked title replaces it with its base screen', () => {
   fakeBrowser('#/title/3');
-  closeTitle();
+  closePanel();
   assert.equal(state.route.name, 'library');
   assert.equal(location.hash, '#/library');
   assert.equal(history.length, 1);

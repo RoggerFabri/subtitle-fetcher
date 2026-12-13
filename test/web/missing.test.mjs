@@ -55,6 +55,7 @@ test('the hero button reads Fetch while titles are waiting', () => {
     mount(root);
     assert.match(root.innerHTML, /data-action="missing\.fetch-all"[^>]*>Fetch<\/button>/);
     assert.doesNotMatch(root.innerHTML, /Fetch all missing/, 'the old label is gone');
+    assert.match(root.innerHTML, /href="#\/retry"[^>]*>[\s\S]*Automatic retries/);
   } finally {
     unmount();
   }

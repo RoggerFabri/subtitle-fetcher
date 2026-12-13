@@ -1,33 +1,34 @@
-// Pure list logic for the Retry screen (no DOM, so node --test can drive it).
-// The server already computed next_due/due/terminal (src/server_retry.go);
-// this only orders and groups what it returned.
+// The server owns the backoff. Its next_due is RFC3339 UTC; group by the
+// same calendar day we display, independent of the browser's time zone.
+import { fmt } from '../utils.js';
 
-export function sortRetryItems(items) {
-  return [...items].sort((a, b) => {
-    if (a.next_due == null || b.next_due == null) {
-      return a.next_due == null ? (b.next_due == null ? 0 : 1) : -1;
+export function retrySummary(items) {
+  let stopped = 0, queued = 0, day = null, mixed = false;
+  for (const file of items) {
+    if (file.terminal) stopped++;
+    else if (file.due) queued++;
+    else {
+      const date = file.next_due.slice(0, 10);
+      day ??= date;
+      if (day !== date) mixed = true;
     }
-    return a.next_due < b.next_due ? -1 : a.next_due > b.next_due ? 1 : 0;
-  });
+  }
+  const scheduled = items.length - stopped - queued;
+  const label = stopped ? `${fmt(stopped)} stopped`
+    : queued ? `${fmt(queued)} queued` : scheduled ? `${fmt(scheduled)} scheduled` : 'None scheduled';
+  return { stopped, queued, scheduled, day: mixed ? null : day, label };
 }
 
 export function groupByMedia(items) {
-  const groups = [];
   const byId = new Map();
-  for (const it of items) {
-    let g = byId.get(it.media_id);
-    if (!g) {
-      g = { media_id: it.media_id, media_name: it.media_name, files: [] };
-      byId.set(it.media_id, g);
-      groups.push(g);
+  for (const file of items) {
+    const { media_id, media_name, media_type } = file;
+    let group = byId.get(media_id);
+    if (!group) {
+      group = { media_id, media_name, media_type, files: [] };
+      byId.set(media_id, group);
     }
-    g.files.push(it);
+    group.files.push(file);
   }
-  return groups;
-}
-
-export function outcomeLabel(outcome) {
-  if (outcome === 'none') return 'nothing found';
-  if (outcome === 'error') return 'provider error';
-  return outcome;
+  return [...byId.values()].sort((a, b) => b.files.length - a.files.length || a.media_name.localeCompare(b.media_name));
 }

@@ -1,0 +1,102 @@
+/* Automatic retries shares Missing's space on desktop, not its scroll. */
+.retry-entry, .retry-head, .retry-title, .retry-season > summary, .retry-file {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+.retry-entry {
+  min-height: 60px;
+  margin-bottom: var(--s-5);
+  border-block: 1px solid var(--aisle);
+  text-decoration: none;
+}
+.retry-entry > :first-child, .retry-stopped strong, .retry-panel .retry-warn,
+details[open] > .retry-title b { color: var(--caption); }
+.retry-entry small, .retry-panel small, #retry-detail small, .retry-schedule, .retry-stopped p {
+  color: var(--dim);
+  font-weight: 400;
+}
+.retry-entry small, .retry-season small, .retry-file small, .retry-head .icon-button:last-child {
+  margin-left: auto;
+  text-align: right;
+}
+.retry-panel { --retry-bg: var(--seat); padding: 0 var(--gutter) var(--s-6); }
+.retry-panel > .retry-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 64px;
+  margin-inline: calc(-1 * var(--s-3));
+  gap: var(--s-1);
+  background: var(--retry-bg);
+}
+.retry-panel .icon-button { flex: none; }
+.retry-schedule, .retry-stopped { padding-block: var(--s-3) var(--s-4); border-bottom: 1px solid var(--aisle); }
+.retry-schedule strong { color: var(--projector); font-weight: 600; }
+.retry-stopped .button { margin-top: var(--s-3); }
+.retry-stopped + .retry-schedule { margin-top: var(--s-1); }
+.retry-title, .retry-season > summary, .retry-file {
+  width: 100%;
+  min-height: 48px;
+  border: none;
+  border-bottom: 1px solid var(--aisle);
+  padding: var(--s-2) 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  scroll-margin-top: 72px;
+}
+.retry-panel summary::-webkit-details-marker { display: none; }
+.retry-title > .icon, .retry-entry > :last-child, .retry-file .icon, .retry-season > summary .icon {
+  flex: none;
+  width: 16px;
+  color: var(--dim);
+}
+.retry-title > .icon { margin-left: auto; }
+.retry-panel details[open] > summary > .icon { transform: rotate(90deg); }
+.retry-title b { font-weight: 600; font-size: 1.0625rem; }
+.retry-title small { display: block; margin-top: var(--s-1); }
+.retry-cover { flex: none; width: 42px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 4px; }
+.retry-cover img { width: 100%; height: 100%; object-fit: cover; }
+.retry-cover .view-card-tile { font-size: var(--fs-16); }
+.retry-season { margin-left: var(--s-3); }
+.retry-file { padding-left: var(--s-3); font-variant-numeric: tabular-nums; }
+.retry-file small { flex: none; }
+@media (hover: hover) {
+  .retry-entry:hover, .retry-panel summary:hover, .retry-file:hover, button.retry-title:hover { background: var(--seat-hover); }
+}
+#retry-detail .sheet-body { display: grid; gap: var(--s-2); overflow-wrap: anywhere; padding: var(--s-5); }
+#retry-detail .retry-head { margin-bottom: var(--s-4); }
+#retry-detail .icon-button { flex: none; align-self: flex-start; }
+.retry-filename { border-top: 1px solid var(--aisle); padding-block: var(--s-3); margin-top: var(--s-1); }
+
+@media (min-width: 1024px) {
+  body.has-retries { --panel-w: min(40vw, 600px); }
+  body.has-retries .screen-host { padding-right: var(--panel-w); }
+}
+@media (min-width: 1024px) and (max-width: 1300px) {
+  .has-retries .screen-missing .title-row { grid-template-columns: minmax(0, 1fr) 120px auto; gap: var(--s-2); }
+}
+@media (max-width: 1023px) {
+  body.has-retries { overflow: hidden; }
+  .has-retries .screen-host { visibility: hidden; }
+  .retry-panel { --retry-bg: var(--auditorium); width: 100%; border: 0; background: var(--retry-bg); }
+}
+@media (max-width: 719px) {
+  .retry-panel { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  .retry-entry, .retry-title, .retry-file { gap: var(--s-2); }
+  .retry-cover { width: 38px; }
+  .retry-season { margin-left: var(--s-1); }
+  dialog#retry-detail.sheet {
+    width: calc(100vw - 2 * var(--gutter));
+    margin: auto;
+    border: 1px solid var(--aisle);
+    border-radius: var(--radius-sheet);
+    padding: 0;
+  }
+}

@@ -26,11 +26,9 @@
   --aisle: #4A3D53;        /* hairlines, borders */
   --projector: #F1ECE4;    /* text, primary buttons */
   --dim: #A99FAE;          /* secondary text */
-  --caption: #F2CF3B;      /* subtitle yellow: "has a subtitle", focus, hero */
+  --caption: #F2CF3B;      /* subtitle yellow: coverage, focus, highlights */
   --cue-miss: #FF8C7A;     /* errors and destructive actions only */
-  --edge: #000000;         /* the outline around subtitle text */
-  --subtitle: #F2CF3B;     /* hero subtitle text: yellow in every theme */
-  --letterbox: #120D14;    /* Missing hero band: dark in every theme */
+  --edge: #000000;
 
   --seat-hover: color-mix(in srgb, var(--seat) 70%, var(--aisle));
   --bar-off: color-mix(in srgb, var(--dim) 32%, transparent);   /* unfilled subtitle coverage */
@@ -42,7 +40,6 @@
   --fs-16: 1rem;
   --fs-20: 1.25rem;
   --fs-25: 1.5625rem;
-  --fs-hero: clamp(1.9375rem, 5vw, 3rem);
   --lh-body: 1.5;
   --lh-tight: 1.2;
 

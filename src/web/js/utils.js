@@ -28,18 +28,6 @@ export function middleTruncate(s, max) {
   return s.slice(0, head) + '…' + s.slice(s.length - (keep - head));
 }
 
-// "2 h ago" / "in 30 m" / "just now" from a fixed-format RFC3339 string.
-export function relTime(iso, now = new Date()) {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return '';
-  const secs = Math.round((t.getTime() - now.getTime()) / 1000);
-  const abs = Math.abs(secs);
-  if (abs < 60) return 'just now';
-  const [unit, div] = abs < 3600 ? ['m', 60] : abs < 48 * 3600 ? ['h', 3600] : ['d', 86400];
-  const word = `${Math.round(abs / div)} ${unit}`;
-  return secs < 0 ? `${word} ago` : `in ${word}`;
-}
-
 export function debounce(fn, ms) {
   let t;
   return (...args) => {

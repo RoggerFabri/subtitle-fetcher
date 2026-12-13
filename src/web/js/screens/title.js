@@ -2,13 +2,13 @@
 // (file, matching, details, plot), and the series episode block.
 // It is a right-hand panel (≥ 1024px) over the list, or a full-screen sheet
 // below, opening over the screen it came from. Closing always goes through
-// the router (closeTitle), so history and the underlying screen's scroll
+// the router (closePanel), so history and the underlying screen's scroll
 // survive.
 import { state } from '../state.js';
 import { on } from '../events.js';
 import { findMedia, loadFiles, refreshReport } from '../data.js';
 import { applyBusy } from '../fetching.js';
-import { closeTitle } from '../router.js';
+import { closePanel } from '../router.js';
 import { registerActions } from '../actions.js';
 import { openDialog, closeDialog, confirmDialog } from '../components/dialog.js';
 import { captionStrip, seasonStrip } from '../components/captionStrip.js';
@@ -51,7 +51,7 @@ const picker = document.getElementById('art-picker');
 // Esc or a backdrop click closes the sheet natively; keep the route in step so
 // the same title can be reopened and back doesn't close something else.
 document.getElementById('title-sheet').addEventListener('close', () => {
-  if (state.route.name === 'title') closeTitle();
+  if (state.route.name === 'title') closePanel();
 });
 
 function hostEl() {
@@ -68,7 +68,7 @@ function scrollHost(el) {
 function onEsc(event) {
   if (event.key !== 'Escape' || openId === null) return;
   if (document.querySelector('dialog[open]')) return;
-  closeTitle();
+  closePanel();
 }
 
 // Seasons that gained a subtitle since the previous render animate in the strip,
@@ -326,7 +326,7 @@ function onData() {
   if (openId === null) return;
   if (state.loaded && !state.loadError && state.media.length && !findMedia(openId)) {
     toast('That title is no longer in your library.', { type: 'error' });
-    closeTitle();
+    closePanel();
     return;
   }
   render();
@@ -552,7 +552,7 @@ export function isTitleOpen() {
 }
 
 registerActions({
-  'title.close': () => closeTitle(),
+  'title.close': () => closePanel(),
   'title.season': (el) => jumpToEpisodes(false, el.dataset.season),
   'title.missing': () => jumpToEpisodes(true),
   'title.show-all': () => jumpToEpisodes(false),

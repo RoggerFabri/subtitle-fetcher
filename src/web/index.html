@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/library.css">
 <link rel="stylesheet" href="css/views.css">
 <link rel="stylesheet" href="css/missing.css">
+<link rel="stylesheet" href="css/retry.css">
 <link rel="stylesheet" href="css/title.css">
 <link rel="stylesheet" href="css/picker.css">
 <link rel="stylesheet" href="css/settings.css">
@@ -33,7 +34,6 @@
   <nav class="nav" aria-label="Main">
     <a class="nav-link" href="#/library" data-route="library">Library</a>
     <a class="nav-link" href="#/missing" data-route="missing">Missing <span class="nav-count" data-missing-count hidden></span></a>
-    <a class="nav-link" href="#/retry" data-route="retry">Retry</a>
     <a class="nav-link" href="#/settings" data-route="settings">Settings</a>
   </nav>
   <div id="status" class="status" role="status" aria-live="polite" hidden></div>
@@ -42,6 +42,18 @@
 <main id="screen" class="screen-host" tabindex="-1"></main>
 
 <aside id="title-panel" class="title-panel" aria-label="Title details" hidden></aside>
+<aside id="retry-panel" class="title-panel retry-panel" aria-labelledby="retry-heading" hidden>
+  <header class="retry-head">
+    <button class="icon-button" data-action="retry.close" aria-label="Back to Missing">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <h2 id="retry-heading">Automatic retries</h2>
+    <button class="icon-button" data-action="retry.refresh" aria-label="Refresh retries">
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3.1-6.3M20 4v5h-5"/></svg>
+    </button>
+  </header>
+  <div id="retry-list"></div>
+</aside>
 
 <nav class="tabbar" aria-label="Main">
   <a class="tab" href="#/library" data-route="library">
@@ -51,10 +63,6 @@
   <a class="tab" href="#/missing" data-route="missing">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="14" width="17" height="3" rx="1.5"/><path d="M7 8.5h10"/></svg>
     <span>Missing</span>
-  </a>
-  <a class="tab" href="#/retry" data-route="retry">
-    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3.1-6.3"/><path d="M20 4v5h-5"/></svg>
-    <span>Retry</span>
   </a>
   <a class="tab" href="#/settings" data-route="settings">
     <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
@@ -85,6 +93,7 @@
 <dialog id="preview-dialog" class="sheet preview" aria-labelledby="preview-title"></dialog>
 <dialog id="filters-dialog" class="sheet filters" aria-labelledby="filters-title"></dialog>
 <dialog id="confirm-dialog" class="sheet sheet--small" aria-label="Confirm"></dialog>
+<dialog id="retry-detail" class="sheet sheet--small" aria-labelledby="retry-name"></dialog>
 
 <script type="module" src="js/main.js"></script>
 </body>

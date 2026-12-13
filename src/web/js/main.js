@@ -14,15 +14,15 @@ import * as library from './screens/library.js';
 import * as settings from './screens/settings.js';
 import { openTitle, closeTitleView, isTitleOpen } from './screens/title.js';
 
-const SCREENS = { missing, library, settings, retry };
-const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings', retry: 'Retry' };
+const SCREENS = { missing, library, settings };
+const TITLES = { missing: 'Missing', library: 'Library', settings: 'Settings', retry: 'Automatic retries' };
 const host = document.getElementById('screen');
 
 let current = null;   // { name, key, module, root }
 let showingError = false;
 
 function screenKey(route) {
-  const name = route.name === 'title' ? route.base : route.name;
+  const name = route.base;
   // Settings sections remount; a title opening over a screen does not.
   const params = route.name === 'title' ? (current?.key.split('|')[1] ?? '{}') : JSON.stringify(route.params);
   return { name, key: `${name}|${params}` };
@@ -38,10 +38,10 @@ function mountScreen(route) {
   const module = SCREENS[name];
   current = { name, key, module, root };
   module.mount(root, route.name === 'title' ? {} : route.params);
-  document.title = `subtitle-fetcher: ${TITLES[name]}`;
 }
 
 function renderLoadError() {
+  retry.hide();
   current?.module.unmount?.();
   current = null;
   showingError = true;
@@ -72,9 +72,14 @@ function updateMissingCount() {
 
 function onRoute() {
   markNav();
-  if (!showingError) mountScreen(state.route);
-  if (state.route.name === 'title') openTitle(state.route.params.id);
-  else if (isTitleOpen()) closeTitleView();
+  if (showingError) return;
+  const route = state.route;
+  mountScreen(route);
+  document.title = `subtitle-fetcher: ${TITLES[route.name] || TITLES[route.base]}`;
+  if (isTitleOpen() && route.name !== 'title') closeTitleView();
+  if (route.name === 'retry') retry.show();
+  else retry.hide();
+  if (route.name === 'title') openTitle(route.params.id);
 }
 
 function onData() {
@@ -85,7 +90,7 @@ function onData() {
   }
   if (showingError) {
     showingError = false;
-    mountScreen(state.route);
+    onRoute();
     return;
   }
   current?.module.update?.();

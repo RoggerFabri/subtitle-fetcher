@@ -15,6 +15,7 @@ import { confirmDialog } from '../components/dialog.js';
 import { apiTestProvider } from '../api.js';
 import { toast, setBusy, fmt } from '../utils.js';
 import { setupSteps } from './setup.js';
+import { retryEntry, refreshRetries, clearRetries } from './retry.js';
 import { createQueue, queueStatusText } from '../queue.js';
 import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
 import { createLazyGrid } from './views/lazyGrid.js';
@@ -230,8 +231,9 @@ export function mount(el) {
   root = el;
   readType();
   bindViewSwitcher(root, () => update());
-  offs = [on('busy', () => applyBusy(root))];
+  offs = [on('busy', () => applyBusy(root)), on('data', refreshRetries)];
   update();
+  if (state.loaded) refreshRetries();
 }
 
 export function update() {
@@ -243,16 +245,17 @@ export function update() {
   }
   const steps = setupSteps(state.health, state.media);
   if (!steps.done) {
-    root.innerHTML = setupList(steps);
+    root.innerHTML = setupList(steps) + retryEntry();
     applyBusy(root);
     return;
   }
   const { missingFiles } = summarize(state.media);
   const items = missingFiles > 0 ? listed(state.media) : [];
-  const hero = missingFiles > 0
-    ? `<p class="subtitle-text">${fmt(missingFiles)} ${missingFiles === 1 ? 'file is' : 'files are'} waiting for subtitles.</p>
-       <button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch'}</button>`
-    : '<p class="subtitle-text">Every file has subtitles.</p>';
+  const message = missingFiles > 0
+    ? `${fmt(missingFiles)} ${missingFiles === 1 ? 'file needs' : 'files need'} subtitles`
+    : 'Every file has subtitles.';
+  const hero = `<div><h1>Missing</h1><p class="text-dim">${message}</p></div>
+    ${missingFiles ? `<button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch'}</button>` : ''}`;
   // The view switcher stays on the screen even when nothing is missing; the
   // type toggle only makes sense with incomplete titles. listView() picks the
   // renderer (posters, banners and overview render cards).
@@ -266,7 +269,7 @@ export function update() {
          ? listView(items, running ? marksFor(queueIds, progress.doneIds, progress.activeIds) : NO_MARKS)
          : `<p class="lead missing-empty">${type === 'series' ? 'No series' : 'No movies'} are missing subtitles.</p>`}`
     : filterRow;
-  root.innerHTML = `<div class="missing-hero">${hero}</div>${below}`;
+  root.innerHTML = `<div class="missing-hero">${hero}</div>${retryEntry()}${below}`;
   applyBusy(root);
   const view = currentView();
   const card = view === 'posters' ? [postersHTML, hydratePosters]
@@ -288,5 +291,6 @@ export function unmount() {
   for (const off of offs) off();
   offs = [];
   grid.stop();
+  clearRetries();
   root = null;
 }
