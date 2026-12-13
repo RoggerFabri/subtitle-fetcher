@@ -60,7 +60,7 @@
   --gutter: var(--s-5);
   --topbar-h: 60px;
   --tabbar-h: 64px;
-  --panel-w: 560px;
+  --panel-w: min(41vw, 560px);
   --tap: 44px;
 
   /* Motion */

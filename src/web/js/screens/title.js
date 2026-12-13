@@ -99,7 +99,7 @@ function headHTML(m, isSeries, groups, fresh) {
   const fetch = m.status === 'complete' ? ''
     : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
   return `<header class="tv-head">
-    <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close">${icon(mode === 'panel' ? 'close' : 'back')}</button>
+    <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close title details">${icon('close')}</button>
     <h2 class="tv-name">${esc(m.name)}</h2>
     ${fetch}
   </header>

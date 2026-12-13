@@ -102,7 +102,8 @@ small, .text-small { font-size: var(--fs-14); }
 .icon-button:hover { background: var(--seat); }
 .icon-button svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
 
-/* Busy: keep the label, add a spinner in front. */
+/* Keep text labels, but let the spinner replace a standalone icon. */
+.icon-button.is-busy > svg { display: none; }
 .is-busy { position: relative; }
 .is-busy::before {
   content: '';
@@ -231,7 +232,7 @@ small, .text-small { font-size: var(--fs-14); }
   .screen { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--s-6)); }
 }
 
-/* ---------- Title panel (wide screens) ---------- */
+/* ---------- Side panels (wide screens) ---------- */
 .title-panel {
   position: fixed; z-index: 15;
   top: var(--topbar-h); right: 0; bottom: 0;
@@ -243,7 +244,7 @@ small, .text-small { font-size: var(--fs-14); }
 }
 @keyframes panel-in { from { transform: translateX(24px); opacity: 0; } }
 @media (min-width: 1024px) {
-  body.has-panel .screen-host { padding-right: var(--panel-w); }
+  body:is(.has-panel, .has-activity, .has-retries) .screen-host { padding-right: var(--panel-w); }
 }
 
 /* ---------- Title rows (Missing and Library lists) ---------- */

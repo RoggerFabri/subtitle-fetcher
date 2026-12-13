@@ -17,13 +17,13 @@
 .av-panel { --av-bg: var(--seat); scroll-padding-top: 114px; overflow-wrap: anywhere; }
 .av-panel > header {
   position: sticky; top: 0; z-index: 1; background: var(--av-bg);
-  padding: var(--s-1) var(--gutter) 0; border-bottom: 1px solid var(--aisle);
+  padding-inline: var(--gutter); border-bottom: 1px solid var(--aisle);
 }
 .av-heading, .av-filters, .av-day, .av-line, .av-scope, .av-attempt,
 .av-run, .av-file, .av-panel summary, .av-status { display: flex; align-items: center; gap: var(--s-3); }
-.av-heading { min-height: 56px; gap: var(--s-1); }
+.av-heading { padding-block: var(--s-2); gap: var(--s-2); }
 .av-heading h2 { font-size: 1.4375rem; font-weight: 700; }
-.av-heading button { margin-left: calc(-1 * var(--s-3)); flex: none; }
+.av-heading button { margin-left: calc(var(--s-4) - var(--gutter)); flex: none; }
 .av-heading small, .av-file .av-status, .av-panel summary > svg, .av-line time { margin-left: auto; flex: none; }
 .av-filters { gap: var(--s-5); }
 .av-filters button, .av-run, .av-file, .av-panel summary {
@@ -81,10 +81,6 @@
 @media (hover: hover) {
   .av-run:hover, .av-file:hover, .av-panel summary:hover, .av-filters button:hover { color: var(--caption); }
 }
-@media (min-width: 1024px) {
-  body.has-activity { --panel-w: clamp(420px, 41vw, 620px); }
-  .has-activity .screen-host { padding-right: var(--panel-w); }
-}
 @media (max-width: 1023px) {
   body.has-activity { overflow: hidden; }
   .has-activity .screen-host { visibility: hidden; }
@@ -94,7 +90,6 @@
 }
 @media (max-width: 719px) {
   .av-panel { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
-  .av-heading { min-height: 48px; }
   .av-heading h2 { font-size: var(--fs-20); }
   .av-filters { justify-content: space-between; gap: var(--s-1); font-size: .9375rem; }
   .av-day { padding-top: var(--s-4); }

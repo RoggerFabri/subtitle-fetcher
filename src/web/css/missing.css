@@ -59,3 +59,9 @@
      keeps caption strips of movies and series lined up. */
   .screen-missing .title-row { grid-template-columns: minmax(0, 1fr) 200px 240px; }
 }
+@media (min-width: 1024px) and (max-width: 1300px) {
+  :is(.has-panel, .has-activity, .has-retries) .screen-missing .title-row {
+    grid-template-columns: minmax(0, 1fr) 120px auto;
+    gap: var(--s-2);
+  }
+}

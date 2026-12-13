@@ -27,9 +27,9 @@ details[open] > .retry-title b { color: var(--caption); }
   position: sticky;
   top: 0;
   z-index: 1;
-  min-height: 64px;
-  margin-inline: calc(-1 * var(--s-3));
-  gap: var(--s-1);
+  padding-block: var(--s-2);
+  margin-inline: calc(var(--s-4) - var(--gutter));
+  gap: var(--s-2);
   background: var(--retry-bg);
 }
 .retry-panel .icon-button { flex: none; }
@@ -75,13 +75,6 @@ details[open] > .retry-title b { color: var(--caption); }
 #retry-detail .icon-button { flex: none; align-self: flex-start; }
 .retry-filename { border-top: 1px solid var(--aisle); padding-block: var(--s-3); margin-top: var(--s-1); }
 
-@media (min-width: 1024px) {
-  body.has-retries { --panel-w: min(40vw, 600px); }
-  body.has-retries .screen-host { padding-right: var(--panel-w); }
-}
-@media (min-width: 1024px) and (max-width: 1300px) {
-  .has-retries .screen-missing .title-row { grid-template-columns: minmax(0, 1fr) 120px auto; gap: var(--s-2); }
-}
 @media (max-width: 1023px) {
   body.has-retries { overflow: hidden; }
   .has-retries .screen-host { visibility: hidden; }
@@ -89,6 +82,7 @@ details[open] > .retry-title b { color: var(--caption); }
 }
 @media (max-width: 719px) {
   .retry-panel { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
+  .retry-panel > .retry-head h2 { font-size: var(--fs-20); }
   .retry-entry, .retry-title, .retry-file { gap: var(--s-2); }
   .retry-cover { width: 38px; }
   .retry-season { margin-left: var(--s-1); }
