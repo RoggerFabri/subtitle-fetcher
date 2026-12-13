@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupRuns, historyHTML, runHTML, resultHTML } from '../../src/web/js/screens/activityView.js';
+import { groupRuns, historyHTML, matchLive, runHTML, resultHTML } from '../../src/web/js/screens/activityView.js';
 
 const now = new Date(2026, 11, 13, 10, 0);
 const first = { run: 'abc', source: 'retry', at: now.getTime() / 1000, media_id: 1, media_name: 'Show <A>', downloaded: 1, none: 2, error: 0 };
@@ -36,4 +36,62 @@ test('provider quota followed by a download is a success, with both attempts vis
   assert.match(html, /Saved English subtitles from SubDL/);
   assert.match(html, /OpenSubtitles[\s\S]*Daily limit reached[\s\S]*SubDL[\s\S]*Downloaded/);
   assert.match(resultHTML({ ...file, outcome: 'error', attempts: null }), /Settings/);
+});
+
+// A repeated OpenSubtitles entry in the ordered trace is the episode-title
+// fallback search; the first entry keeps the plain provider name.
+test('a second OpenSubtitles attempt is labelled by episode title, winner text kept', () => {
+  const twice = { ...file, outcome: 'none', attempts: [
+    { provider: 'opensubtitles', outcome: 'none' }, { provider: 'opensubtitles', outcome: 'downloaded' },
+  ] };
+  const html = resultHTML(twice);
+  assert.match(html, /Saved English subtitles from OpenSubtitles\./);
+  const labels = [...html.matchAll(/<span>([^<]+)<\/span>/g)].map(m => m[1]);
+  assert.deepEqual(labels, ['OpenSubtitles', 'OpenSubtitles by episode title']);
+  const single = resultHTML(file); // one OpenSubtitles attempt only
+  assert.doesNotMatch(single, /by episode title/);
+});
+
+const media = { id: 1, name: 'Show <A>' };
+const live = { id: 99, name: 'show.mkv', season: 0, episode: 3, has_subtitle: false };
+
+test('matchLive joins on name, basename, season and episode, never history ids', () => {
+  const row = { media_id: 1, media_name: 'Show <A>', file: 'show.mkv', season: 0, episode: 3 };
+  const match = matchLive(row, media, [live]);
+  assert.equal(match.status, 'ok');
+  assert.equal(match.file.id, 99); // the live file id, not the history row id 8
+  assert.notEqual(match.file.id, row.id ?? 8);
+});
+
+test('matchLive reports missing, renamed, ambiguous and filled outcomes', () => {
+  const row = { media_id: 1, media_name: 'Show <A>', file: 'show.mkv', season: 0, episode: 3 };
+  assert.equal(matchLive(row, null, [live]).status, 'missing');           // title unavailable
+  assert.equal(matchLive(row, { ...media, name: 'Renamed' }, [live]).status, 'renamed');
+  assert.equal(matchLive(row, media, []).status, 'missing');              // file unavailable
+  assert.equal(matchLive(row, media, [{ ...live, season: 1 }]).status, 'missing'); // wrong season
+  assert.equal(matchLive(row, media, [live, { ...live, id: 100 }]).status, 'ambiguous'); // duplicate
+  assert.equal(matchLive(row, media, [{ ...live, has_subtitle: true }]).status, 'filled'); // resolved
+});
+
+test('matchLive treats null and omitted episode alike but zero as meaningful', () => {
+  const movie = { media_id: 2, media_name: 'B', file: 'movie.mkv', season: null, episode: null };
+  assert.equal(matchLive(movie, { ...media, name: 'B' }, [{ id: 5, name: 'movie.mkv', has_subtitle: false }]).status, 'ok');
+  const zero = { media_id: 1, media_name: 'Show <A>', file: 'show.mkv', season: 0, episode: 3 };
+  assert.equal(matchLive(zero, media, [{ id: 6, name: 'show.mkv', season: null, episode: null, has_subtitle: false }]).status, 'missing');
+});
+
+test('failed details offer Retry and Choose with live ids; successes stay read-only', () => {
+  const ok = { status: 'ok', file: live };
+  for (const outcome of ['none', 'error']) {
+    const html = resultHTML({ ...file, outcome, id: 8 }, ok);
+    assert.match(html, /data-action="activity\.retry" data-file="99" data-id="1"[^>]*>Retry now</);
+    assert.match(html, /data-action="activity\.choose" data-file="99" data-id="1"[^>]*>Choose subtitle</);
+    assert.match(html, /button--primary/);
+  }
+  assert.doesNotMatch(resultHTML(file, ok), /activity\.retry/); // downloaded: no controls
+  assert.match(resultHTML({ ...file, outcome: 'none' }, null), /OpenSubtitles/); // still lists attempts while checking
+  assert.doesNotMatch(resultHTML({ ...file, outcome: 'none' }, null), /av-actions/);
+  const filled = resultHTML({ ...file, outcome: 'none' }, { status: 'filled' });
+  assert.match(filled, /already has a subtitle/);
+  assert.doesNotMatch(filled, /av-actions/);
 });

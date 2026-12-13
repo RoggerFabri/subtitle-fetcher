@@ -127,7 +127,46 @@ export function runHeading(run) {
   return `<div class="av-story"><h3>${dayLabel(run.at, new Date())} at ${clock.format(run.at * 1000)}</h3><p>${counts(run)}.</p></div>`;
 }
 
-export function resultHTML(file) {
+// A history row is matched against the live library before any action is
+// offered. History ids are activity row ids, never file ids: only the id of
+// the live match may be used to fetch or pick. Null and omitted season/episode
+// are equivalent, but zero is meaningful (specials are not “any season”).
+export function matchLive(row, media, liveFiles) {
+  if (!media) return { status: 'missing' };
+  if (media.name !== row.media_name) return { status: 'renamed' };
+  const same = (a, b) => (a ?? null) === (b ?? null);
+  const hits = (liveFiles || []).filter(f =>
+    f.name === row.file && same(f.season, row.season) && same(f.episode, row.episode));
+  if (!hits.length) return { status: 'missing' };
+  if (hits.length > 1) return { status: 'ambiguous' };
+  if (hits[0].has_subtitle) return { status: 'filled' };
+  return { status: 'ok', file: hits[0] };
+}
+
+const notes = {
+  missing: 'This file is no longer in the library.',
+  renamed: 'The title was renamed since this check, so the file can’t be matched.',
+  ambiguous: 'Several current files match this episode — open the title to choose one.',
+  filled: 'This file already has a subtitle.',
+  'load-failed': 'Couldn’t load the current files. Try again later.',
+  busy: 'A fetch is already running for this title.',
+};
+
+// Actions live below the provider list and only ever for failed outcomes;
+// successes stay read-only. `match` is null while the live check is running.
+function actionsHTML(file, match) {
+  if (file.outcome !== 'none' && file.outcome !== 'error') return '';
+  if (!match) return '';
+  if (match.status === 'ok') {
+    return `<div class="av-actions">
+      <button class="button button--primary" data-action="activity.retry" data-file="${match.file.id}" data-id="${file.media_id}">Retry now</button>
+      <button class="button button--quiet" data-action="activity.choose" data-file="${match.file.id}" data-id="${file.media_id}">Choose subtitle</button>
+    </div>`;
+  }
+  return `<p class="av-note" role="status">${notes[match.status] || ''}</p>`;
+}
+
+export function resultHTML(file, match) {
   const attempts = file.attempts || [];
   const winner = attempts.find(a => a.outcome === 'downloaded');
   const explanation = winner ? `Saved English subtitles from ${providers[winner.provider]}.`
@@ -135,10 +174,17 @@ export function resultHTML(file) {
     : file.outcome === 'none' ? 'No matching subtitles were found.'
     : 'The search couldn’t finish successfully. No subtitle was saved.';
   const label = file.episode == null ? file.file : episodeCode(file.season, file.episode);
+  // The episode-title fallback re-queries OpenSubtitles after the loop, so a
+  // repeated entry in the ordered trace is that second, title-based search.
+  let seenOpensubtitles = 0;
+  const attemptRows = attempts.map(a => {
+    const alternate = a.provider === 'opensubtitles' && ++seenOpensubtitles > 1;
+    return `<div class="av-attempt"><span>${alternate ? 'OpenSubtitles by episode title' : providers[a.provider]}</span>
+      <small class="av-${a.outcome}">${outcomes[a.outcome]}</small></div>`;
+  }).join('');
   return `<div class="sheet-body"><div class="av-line">${cover(file)}<div><h2 id="activity-name">${esc(file.media_name)}</h2>
     <small>${esc(label)} at ${clock.format(file.at * 1000)}</small></div>
     <button class="icon-button" data-action="activity.dismiss" aria-label="Close" autofocus>${icon('close')}</button></div>
     ${status(file.outcome, outcomes[file.outcome])}<p>${explanation}</p>
-    ${attempts.map(a => `<div class="av-attempt"><span>${providers[a.provider]}</span>
-      <small class="av-${a.outcome}">${outcomes[a.outcome]}</small></div>`).join('')}</div>`;
+    ${attemptRows}${actionsHTML(file, match)}</div>`;
 }

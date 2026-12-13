@@ -2,10 +2,12 @@ import { apiActivity } from '../api.js';
 import { registerActions } from '../actions.js';
 import { openDialog, closeDialog } from '../components/dialog.js';
 import { closePanel, navigate } from '../router.js';
-import { findMedia } from '../data.js';
-import { esc } from '../utils.js';
+import { findMedia, loadFiles } from '../data.js';
+import { fetchFile, busyKey, blockedBy, isBusy } from '../fetching.js';
+import { openPicker } from '../dialogs/picker.js';
+import { esc, setBusy } from '../utils.js';
 import { hydrateCovers } from './views/kit.js';
-import { activityHeader, groupRuns, historyHTML, runHTML, runHeading, resultHTML } from './activityView.js';
+import { activityHeader, groupRuns, historyHTML, matchLive, runHTML, runHeading, resultHTML } from './activityView.js';
 
 const panel = document.getElementById('activity-panel');
 const header = panel.querySelector('header');
@@ -20,6 +22,7 @@ let selected = null;
 let scroll = 0;
 let timer, pending;
 let loaded = false;
+let detailFile = null;
 
 function draw() {
   const runs = groupRuns(rows, filter, mediaId);
@@ -109,7 +112,62 @@ function keydown(event) {
   if (event.key === 'Escape' && !document.querySelector('dialog[open]')) back();
 }
 
+function renderDetail(file, match) {
+  detail.innerHTML = resultHTML(file, match);
+  hydrateCovers(detail);
+  if (!detail.contains(document.activeElement)) {
+    detail.querySelector('[data-action="activity.dismiss"]')?.focus({ preventScroll: true });
+  }
+}
+
+async function liveMatch(file) {
+  const id = file.media_id;
+  try {
+    const current = await loadFiles(id, { force: true });
+    const match = matchLive(file, findMedia(id), current);
+    if (match.status !== 'ok') return match;
+    if (blockedBy(busyKey.file(match.file.id), id) ||
+        (file.season != null && isBusy(busyKey.season(id, file.season)))) {
+      return { status: 'busy' };
+    }
+    return match;
+  } catch {
+    return { status: 'load-failed' };
+  }
+}
+
+async function showDetail(file) {
+  detailFile = file;
+  renderDetail(file, null);
+  openDialog(detail);
+  if (file.outcome !== 'none' && file.outcome !== 'error') return;
+  // Even reopening the same history entry creates a new sheet body.
+  const sheet = detail.firstElementChild;
+  const match = await liveMatch(file);
+  if (detail.open && sheet.isConnected) renderDetail(file, match);
+}
+
+async function actOnDetail(button) {
+  const file = detailFile;
+  if (!file || !detail.open || button.disabled) return;
+  for (const action of detail.querySelectorAll('.av-actions button')) setBusy(action, true);
+  const match = await liveMatch(file);
+  if (!detail.open || !button.isConnected) return;
+  if (match.status !== 'ok' || match.file.id !== Number(button.dataset.file)) {
+    renderDetail(file, match);
+    return;
+  }
+  closeDialog(detail);
+  if (button.dataset.action === 'activity.choose') {
+    openPicker(match.file.id, file.media_id);
+  } else {
+    await fetchFile(match.file.id, file.media_id);
+    if (!panel.hidden && !document.hidden) refresh();
+  }
+}
+
 export function show(id) {
+  closeDialog(detail);
   filter = 'all';
   mediaId = id || null;
   selected = null;
@@ -128,6 +186,7 @@ export function hide() {
   if (panel.hidden) return;
   clearTimeout(timer);
   pending?.abort();
+  detailFile = null;
   closeDialog(detail);
   document.removeEventListener('keydown', keydown);
   document.removeEventListener('visibilitychange', visibility);
@@ -163,9 +222,9 @@ registerActions({
   },
   'activity.file': el => {
     const file = files.find(f => f.id === Number(el.dataset.file));
-    detail.innerHTML = resultHTML(file);
-    hydrateCovers(detail);
-    openDialog(detail);
+    if (file) showDetail(file);
   },
   'activity.dismiss': () => closeDialog(detail),
+  'activity.retry': actOnDetail,
+  'activity.choose': actOnDetail,
 });

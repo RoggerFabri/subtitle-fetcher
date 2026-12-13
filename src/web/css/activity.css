@@ -70,7 +70,9 @@
 #activity-detail .sheet-body { padding: var(--s-5); overflow-wrap: anywhere; }
 #activity-detail .av-line { align-items: center; gap: var(--s-3); }
 #activity-detail .av-cover { width: 52px; }
-#activity-detail button { margin: -10px -12px 0 auto; align-self: flex-start; flex: none; }
+#activity-detail .av-line > button { margin: -10px -12px 0 auto; align-self: flex-start; flex: none; }
+#activity-detail .av-actions { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-4); }
+#activity-detail .av-note { margin-top: var(--s-4); }
 #activity-detail .av-status { font-size: 1.125rem; font-weight: 600; gap: var(--s-2); margin: var(--s-4) 0 var(--s-1); }
 #activity-detail p { margin-bottom: var(--s-4); }
 .av-attempt { border-top: 1px solid var(--aisle); padding: var(--s-3) 0; }
