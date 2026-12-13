@@ -1,47 +1,83 @@
-// Pure filter logic for the Library screen: no DOM, no storage of its own.
-// loadFilters/saveFilters take the storage object so tests can pass a plain one.
-
-export const FILTERS_KEY = 'sf.library.filters';
+// Shared title filters for Library and Missing, with injected storage.
+const LIBRARY_FILTERS_KEY = 'sf.library.filters';
+const MISSING_FILTERS_KEY = 'sf.missing.filters';
+const TYPE_KEY = 'sf.title.type';
+const LEGACY_MISSING_TYPE_KEY = 'sf.missing.type';
 
 const TYPES = ['all', 'movie', 'series'];
 const SUBS = ['all', 'complete', 'partial', 'none'];
 const TRI = ['any', 'yes', 'no'];
 const SORTS = ['name', 'recent', 'coverage', 'new'];
 
-export function defaultFilters() {
-  return { q: '', type: 'all', subs: 'all', imdb: 'any', nfo: 'any', newOnly: false, sort: 'name' };
+export function defaultFilters(scope = 'library') {
+  return { q: '', type: 'all', subs: 'all', imdb: 'any', nfo: 'any', newOnly: false, sort: scope === 'missing' ? 'new' : 'name' };
 }
 
 function pick(value, allowed, fallback) {
   return allowed.includes(value) ? value : fallback;
 }
 
-function sanitize(raw) {
-  const d = defaultFilters();
+function subtitleFilter(value, missing) {
+  return missing && value === 'complete' ? 'all' : pick(value, SUBS, 'all');
+}
+
+function sanitize(raw, scope) {
+  const d = defaultFilters(scope);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return d;
-  return {
-    q: typeof raw.q === 'string' ? raw.q : d.q,
-    type: pick(raw.type, TYPES, d.type),
-    subs: pick(raw.subs, SUBS, d.subs),
-    imdb: pick(raw.imdb, TRI, d.imdb),
-    nfo: pick(raw.nfo, TRI, d.nfo),
-    newOnly: typeof raw.newOnly === 'boolean' ? raw.newOnly : d.newOnly,
-    sort: pick(raw.sort, SORTS, d.sort),
-  };
+  d.q = typeof raw.q === 'string' ? raw.q : d.q;
+  d.subs = subtitleFilter(raw.subs, scope === 'missing');
+  d.imdb = pick(raw.imdb, TRI, d.imdb);
+  d.nfo = pick(raw.nfo, TRI, d.nfo);
+  d.newOnly = typeof raw.newOnly === 'boolean' ? raw.newOnly : d.newOnly;
+  d.sort = pick(raw.sort, SORTS, d.sort);
+  return d;
 }
 
-export function loadFilters(storage) {
-  let raw = null;
+function readStored(storage, key) {
   try {
-    raw = JSON.parse(storage.getItem(FILTERS_KEY));
+    return storage.getItem(key);
   } catch {
-    return defaultFilters();
+    return null;
   }
-  return sanitize(raw);
 }
 
-export function saveFilters(storage, filters) {
-  storage.setItem(FILTERS_KEY, JSON.stringify(filters));
+function readPreferences(storage, key) {
+  try {
+    return JSON.parse(readStored(storage, key));
+  } catch {
+    return null;
+  }
+}
+
+export function loadFilters(storage, scope = 'library') {
+  const missing = scope === 'missing';
+  const raw = readPreferences(storage, missing ? MISSING_FILTERS_KEY : LIBRARY_FILTERS_KEY);
+  const filters = sanitize(raw, scope);
+  const sharedType = readStored(storage, TYPE_KEY);
+  if (TYPES.includes(sharedType)) {
+    filters.type = sharedType;
+  } else {
+    const legacyLibrary = missing ? readPreferences(storage, LIBRARY_FILTERS_KEY) : raw;
+    if (TYPES.includes(legacyLibrary?.type)) {
+      filters.type = legacyLibrary.type;
+    } else {
+      const legacyType = readStored(storage, LEGACY_MISSING_TYPE_KEY);
+      filters.type = legacyType === 'movies' ? 'movie' : pick(legacyType, TYPES, 'all');
+    }
+  }
+  return filters;
+}
+
+export function saveFilters(storage, filters, scope = 'library') {
+  const missing = scope === 'missing';
+  const { type, ...preferences } = filters;
+  preferences.subs = subtitleFilter(preferences.subs, missing);
+  try {
+    storage.setItem(missing ? MISSING_FILTERS_KEY : LIBRARY_FILTERS_KEY, JSON.stringify(preferences));
+    storage.setItem(TYPE_KEY, pick(type, TYPES, 'all'));
+  } catch {
+    // The toolbar still uses its live filters when storage is unavailable.
+  }
 }
 
 const isNew = (m) => Boolean(m.is_new) || (m.new_episodes || 0) > 0;
@@ -59,16 +95,18 @@ const byRecent = (a, b) => {
   return a.last_added < b.last_added ? 1 : -1;
 };
 
-export function applyFilters(media, f) {
+export function applyFilters(media, f, scope = 'library') {
+  const missing = scope === 'missing';
   const q = (f.q || '').trim().toLowerCase();
-  let out = (Array.isArray(media) ? media : []).filter((m) => {
-    if (!m.total_count) return false;                       // titles without files
+  const subsFilter = subtitleFilter(f.subs, missing);
+  const out = (Array.isArray(media) ? media : []).filter((m) => {
+    const subs = m.subtitles_count || 0;
+    if (!m.total_count || (missing && subs >= m.total_count)) return false;
     if (q && !String(m.name || '').toLowerCase().includes(q)) return false;
     if (f.type !== 'all' && m.type !== f.type) return false;
-    const subs = m.subtitles_count || 0;
-    if (f.subs === 'complete' && subs < m.total_count) return false;
-    if (f.subs === 'partial' && !(subs > 0 && subs < m.total_count)) return false;
-    if (f.subs === 'none' && subs !== 0) return false;
+    if (subsFilter === 'complete' && subs < m.total_count) return false;
+    if (subsFilter === 'partial' && !(subs > 0 && subs < m.total_count)) return false;
+    if (subsFilter === 'none' && subs !== 0) return false;
     if (f.imdb !== 'any' && Boolean(m.imdb_id) !== (f.imdb === 'yes')) return false;
     if (f.nfo !== 'any' && Boolean(m.has_nfo) !== (f.nfo === 'yes')) return false;
     if (f.newOnly && !isNew(m)) return false;

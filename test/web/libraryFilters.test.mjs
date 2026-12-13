@@ -152,10 +152,97 @@ test('loadFilters falls back per field on unknown values', () => {
   });
 });
 
-test('saveFilters round-trips through storage under the library key', () => {
+test('each screen restores its own query, sort and advanced filters', () => {
   const store = memStorage();
-  const f = { ...defaultFilters(), q: 'star', type: 'series', subs: 'partial', sort: 'coverage', newOnly: true };
-  saveFilters(store, f);
-  assert.deepEqual(JSON.parse(store.getItem(KEY)), f);
-  assert.deepEqual(loadFilters(store), f);
+  const library = { ...defaultFilters(), q: 'star', sort: 'coverage', subs: 'complete', imdb: 'yes' };
+  const missing = { ...defaultFilters('missing'), q: 'moon', sort: 'recent', subs: 'partial', nfo: 'no', newOnly: true };
+  saveFilters(store, library);
+  saveFilters(store, missing, 'missing');
+
+  assert.deepEqual(loadFilters(store), library);
+  assert.deepEqual(loadFilters(store, 'missing'), missing);
+});
+
+test('both screens restore the last selected type after a switch or reload', () => {
+  const store = memStorage();
+  saveFilters(store, { ...loadFilters(store), type: 'movie' });
+  assert.equal(loadFilters(store, 'missing').type, 'movie');
+
+  saveFilters(store, { ...loadFilters(store, 'missing'), type: 'series' }, 'missing');
+  assert.equal(loadFilters(store).type, 'series');
+  assert.equal(loadFilters(store, 'missing').type, 'series');
+
+  saveFilters(store, defaultFilters());
+  assert.equal(loadFilters(store, 'missing').type, 'all');
+});
+
+test('the old Library choice takes precedence over the old Missing type', () => {
+  const legacyLibrary = { q: 'star', type: 'series', subs: 'complete', imdb: 'yes', nfo: 'no', newOnly: true, sort: 'coverage' };
+  const store = memStorage({ [KEY]: JSON.stringify(legacyLibrary), 'sf.missing.type': 'movies' });
+  assert.deepEqual(loadFilters(store), legacyLibrary);
+  assert.equal(loadFilters(store, 'missing').type, 'series');
+
+  const allStore = memStorage({ [KEY]: '{"type":"all"}', 'sf.missing.type': 'movies' });
+  assert.equal(loadFilters(allStore, 'missing').type, 'all');
+});
+
+test('the old Missing Movies choice is shared when no valid Library choice exists', () => {
+  for (const library of [null, '{}', '{"type":"invalid"}', '{not json']) {
+    const store = memStorage({ [KEY]: library, 'sf.missing.type': 'movies' });
+    assert.equal(loadFilters(store).type, 'movie');
+    assert.equal(loadFilters(store, 'missing').type, 'movie');
+  }
+});
+
+test('a stale Complete filter is ignored in Missing, including the chip count', () => {
+  const store = memStorage({ 'sf.missing.filters': '{"subs":"complete","q":"alpha"}' });
+  const filters = loadFilters(store, 'missing');
+  assert.equal(filters.subs, 'all');
+  assert.equal(activeFilterCount(filters), 0);
+  assert.deepEqual(ids(applyFilters(sampleMedia(), filters, 'missing')), [3]);
+
+  // A snapshot that has not gone through storage cannot narrow Missing to Complete.
+  assert.deepEqual(ids(applyFilters(sampleMedia(), { ...filters, subs: 'complete' }, 'missing')), [3]);
+});
+
+test('Missing defaults to new content first and never includes complete or empty titles', () => {
+  const media = sampleMedia();
+  media.push({ id: 6, name: 'Aardvark', type: 'movie', total_count: 1, subtitles_count: 0, last_added: '2026-12-13T00:00:00Z' });
+  assert.deepEqual(ids(applyFilters(media, loadFilters(memStorage(), 'missing'), 'missing')), [2, 3, 6]);
+});
+
+test('Missing eligibility is intersected with text, type and advanced filters', () => {
+  const match = { id: 1, name: 'Alpha', type: 'series', total_count: 4, subtitles_count: 2, imdb_id: 'tt1', has_nfo: false, new_episodes: 1 };
+  const media = [
+    match,
+    { ...match, id: 2, name: 'Beta' },
+    { ...match, id: 3, type: 'movie' },
+    { ...match, id: 4, subtitles_count: 0 },
+    { ...match, id: 5, imdb_id: '' },
+    { ...match, id: 6, has_nfo: true },
+    { ...match, id: 7, new_episodes: 0 },
+    { ...match, id: 8, subtitles_count: 4 },
+    { ...match, id: 9, total_count: 0, subtitles_count: 0 },
+  ];
+  const filters = { ...defaultFilters('missing'), q: ' alpha ', type: 'series', subs: 'partial', imdb: 'yes', nfo: 'no', newOnly: true };
+
+  assert.deepEqual(ids(applyFilters(media, filters, 'missing')), [1]);
+});
+
+test('corrupt screen preferences do not discard the shared type', () => {
+  const store = memStorage({ 'sf.missing.filters': '{not json' });
+  saveFilters(store, { ...loadFilters(store), type: 'movie' });
+  const filters = loadFilters(store, 'missing');
+  assert.equal(filters.type, 'movie');
+  assert.deepEqual(ids(applyFilters(sampleMedia(), filters, 'missing')), [3]);
+});
+
+test('blocked storage does not prevent filtering', () => {
+  const blocked = () => { throw new Error('Storage unavailable'); };
+  const storage = { getItem: blocked, setItem: blocked };
+  const filters = loadFilters(storage, 'missing');
+  filters.type = 'movie';
+  saveFilters(storage, filters, 'missing');
+
+  assert.deepEqual(ids(applyFilters(sampleMedia(), filters, 'missing')), [3]);
 });

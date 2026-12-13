@@ -28,12 +28,14 @@ go build -o subtitle-fetcher ./src
 
 Starts an HTTP server at `http://localhost:8080`. The UI works on desktop and phone and has three sections:
 
-- **Library** (home): every movie and series with its subtitle coverage, search (`/` focuses it), and filters for type, coverage, IMDb id, NFO and new arrivals. A view switcher lists titles as **Rows**, **Banners**, **Posters** or **Overview** — one choice shared with the Missing screen, kept across reloads.
-- **Missing**: use **Fetch** to search for all missing subtitles, two titles at a time. It stops after five consecutive titles without a download. The movies/series filter changes the list, not what Fetch searches. A fresh install shows a two-step setup: add a provider, scan the library.
+- **Library** (home): every movie and series with its subtitle coverage.
+- **Missing**: only titles that still need subtitles. **Fetch all** searches every incomplete title, even those hidden by filters, two at a time. It stops after five consecutive titles without a download. A fresh install shows a two-step setup: add a provider, scan the library.
   - **Automatic retries** lists unsuccessful searches by title and season. Select a file to see its last result and schedule. A completed search with no match counts toward the six-attempt limit. Provider outages and quota limits don’t count. The next automatic scan after the retry time picks the file up again. Existing attempt counts are preserved on upgrade.
   - **Queue for next check** schedules a file without spending an attempt or starting a download. You can also give all stopped files one more try together.
 - **Activity** in the top bar shows the last 30 days of subtitle checks across the library, including successful downloads. Filter by result, open a run, then choose a file to see which providers were tried. If a failed check still needs a subtitle, **Retry now** searches again immediately and **Choose subtitle** opens the picker. The original result stays in history. Open **Activity** on a title to see just that movie or series.
 - **Settings**: providers (order, keys, connection test), library tools (scan, auto-scan schedule, parallel downloads, TMDB key, find IMDb ids, download details), backup (export/import), and appearance.
+
+Library and Missing share the **All / Movies / Series** selection and the **Rows / Banners / Posters / Overview** view across tabs and reloads. Each tab remembers its own search (`/` focuses it), sort order and filters for subtitle coverage, IMDb id, NFO and new arrivals.
 
 The card views take their artwork from the media folder itself — `poster.*` and `backdrop.*` files sitting next to the video, no NFO or online metadata needed. Titles without usable art get a fallback tile (initials on a colour derived from the title), and card images load lazily and fade in as they scroll into view.
 

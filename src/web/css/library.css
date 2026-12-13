@@ -1,5 +1,4 @@
-/* Library screen and its filter sheet. Scoped to .screen-library and the
-   #filters-dialog sheet; everything else comes from base.css and tokens.css. */
+/* Library screen and the shared Library/Missing toolbar and filter sheet. */
 
 /* ---------- Heading ---------- */
 .screen-library .lib-head { margin-bottom: var(--s-5); }
@@ -21,28 +20,37 @@
 .screen-library .lib-new p { flex: 1; }
 .screen-library .lib-new-actions { display: flex; gap: var(--s-2); }
 
-/* ---------- Search and Filters ---------- */
-.screen-library .lib-tools {
-  display: flex; gap: var(--s-2);
-  margin-bottom: var(--s-3);
+/* ---------- Shared toolbar ---------- */
+.title-toolbar { margin-bottom: var(--s-3); }
+.title-toolbar-line {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2);
 }
-.screen-library .lib-search { position: relative; flex: 1; min-width: 0; }
-.screen-library .lib-search > .icon {
+/* Keep search and Filters together; the two segmented controls can wrap as units. */
+.title-toolbar-search-tools {
+  display: flex; gap: var(--s-2);
+  flex: 1 1 15rem; min-width: 0;
+}
+.title-toolbar .segmented { flex-wrap: wrap; max-width: 100%; }
+.title-toolbar-search { position: relative; flex: 1; min-width: 0; }
+.title-toolbar-search > .icon {
   position: absolute; left: var(--s-3); top: 50%; translate: 0 -50%;
   color: var(--dim); pointer-events: none;
 }
-.screen-library .lib-search .input {
-  padding-left: 40px; padding-right: 44px;
+.title-toolbar-search .input {
+  padding-left: 40px;
   /* The custom clear button replaces the native one. */
   appearance: none; -webkit-appearance: none;
 }
-.screen-library .lib-search .input::-webkit-search-cancel-button { display: none; }
-.screen-library .lib-search-clear {
+.title-toolbar-search .input::-webkit-search-cancel-button { display: none; }
+.title-toolbar-search:has(.title-toolbar-clear:not([hidden])) .input {
+  padding-right: calc(var(--tap) + var(--s-1));
+}
+.title-toolbar-clear {
   position: absolute; right: var(--s-1); top: 50%; translate: 0 -50%;
   width: 36px; height: 36px;
 }
-.screen-library .lib-search-clear .icon { width: 16px; height: 16px; color: var(--dim); }
-.screen-library .lib-badge {
+.title-toolbar-clear .icon { width: 16px; height: 16px; color: var(--dim); }
+.title-toolbar-badge {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 20px; height: 20px; padding: 0 6px;
   border-radius: var(--radius);
@@ -51,11 +59,11 @@
 }
 
 /* ---------- Active-filter chips ---------- */
-.screen-library .lib-chips {
+.title-toolbar-chips {
   display: flex; flex-wrap: wrap; gap: var(--s-2);
-  margin-bottom: var(--s-3);
+  margin-top: var(--s-3);
 }
-.screen-library .lib-chip {
+.title-toolbar-chip {
   display: inline-flex; align-items: center; gap: var(--s-1);
   min-height: 32px; padding: 0 var(--s-2) 0 var(--s-3);
   border: 1px solid var(--aisle); border-radius: var(--radius);
@@ -64,11 +72,11 @@
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease);
 }
-.screen-library .lib-chip:hover { background: var(--seat-hover); }
-.screen-library .lib-chip .icon { width: 14px; height: 14px; color: var(--dim); }
+.title-toolbar-chip:hover { background: var(--seat-hover); }
+.title-toolbar-chip .icon { width: 14px; height: 14px; color: var(--dim); }
 
 /* ---------- Empty states ---------- */
-.screen-library .lib-empty {
+.title-results-empty {
   display: grid; gap: var(--s-3); justify-items: start;
   padding: var(--s-7) 0;
   color: var(--dim);
@@ -91,15 +99,15 @@
 @media (min-width: 720px) {
   #filters-dialog .lib-options { grid-template-columns: repeat(2, 1fr); column-gap: var(--s-4); }
 }
+@media (max-width: 1023px) {
+  .title-toolbar-filters { padding-inline: var(--s-3); }
+  .title-toolbar .segmented button { padding-inline: var(--s-1); }
+}
 @media (max-width: 719px) {
   #filters-dialog .lib-option { min-height: var(--tap); }
-  .screen-library .lib-tools .button { padding: 0 var(--s-3); }
-  /* The toolbar wraps instead of overflowing: the view switcher drops to
-     its own line rather than squeezing the search field. */
-  .screen-library .lib-tools { flex-wrap: wrap; }
-  .screen-library .lib-tools .view-switcher { flex: 1 1 100%; }
-  .screen-library .lib-chip { min-height: var(--tap); padding-right: var(--s-3); }
-  .screen-library .lib-search-clear { width: var(--tap); height: var(--tap); }
+  .title-toolbar .segmented button { min-width: var(--tap); min-height: var(--tap); }
+  .title-toolbar-chip { min-height: var(--tap); padding-right: var(--s-3); }
+  .title-toolbar-clear { width: var(--tap); height: var(--tap); }
   /* Banner: text on top, the two buttons on a row below. */
   .screen-library .lib-new { flex-direction: column; align-items: stretch; }
   .screen-library .lib-new-actions { width: 100%; }

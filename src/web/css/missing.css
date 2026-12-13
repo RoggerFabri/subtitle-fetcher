@@ -9,34 +9,6 @@
 .missing-hero .button { min-width: 90px; }
 .missing-hero p { margin-top: var(--s-1); }
 
-/* Switcher and type toggle sit side by side; on a phone they wrap rather
-   than crowd each other. */
-.screen-missing .missing-filter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2);
-  margin-bottom: var(--s-4);
-}
-
-.screen-missing .missing-types {
-  border: none;
-  padding: 0;
-  gap: var(--s-4);
-  order: -1;
-  margin-right: auto;
-}
-.missing-types button {
-  min-height: var(--tap);
-  padding: 0;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-}
-.missing-types button[aria-pressed="true"] {
-  border-color: var(--caption);
-  background: transparent;
-}
-
 /* First-run checklist: numbered steps, hairline-separated, check when done. */
 .screen-missing .setup-list {
   margin: 0 0 var(--s-5);

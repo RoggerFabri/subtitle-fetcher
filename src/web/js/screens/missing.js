@@ -17,19 +17,16 @@ import { toast, setBusy, fmt } from '../utils.js';
 import { setupSteps } from './setup.js';
 import { retryEntry, refreshRetries, clearRetries } from './retry.js';
 import { createQueue, queueStatusText } from '../queue.js';
-import { viewSwitcherHTML, bindViewSwitcher, currentView } from '../components/viewSwitcher.js';
+import { currentView } from '../components/viewSwitcher.js';
+import { mountTitleToolbar } from '../components/titleToolbar.js';
 import { createLazyGrid } from './views/lazyGrid.js';
 import { postersHTML, hydratePosters } from './views/posters.js';
 import { bannersHTML, hydrateBanners } from './views/banners.js';
 import { overviewHTML, hydrateOverview } from './views/overview.js';
 
-const TYPE_KEY = 'sf.missing.type';
-const TYPES = ['all', 'movies', 'series'];
-const TYPE_LABELS = { all: 'All', movies: 'Movies', series: 'Series' };
-
 let root = null;
 let offs = [];
-let type = 'all';
+let toolbar = null;
 let queue = null;      // the running fetch-all queue, if any
 let running = false;
 let pending = false;   // a fetch-all is at the confirm/quota stage
@@ -51,15 +48,8 @@ export function marksFor(ids, doneIds, activeIds) {
   return { queued, active };
 }
 
-function readType() {
-  try {
-    const t = localStorage.getItem(TYPE_KEY);
-    if (TYPES.includes(t)) type = t;
-  } catch { /* private mode: keep the default */ }
-}
-
-// Every incomplete title, new content first. The queue and the list share this
-// order; the type toggle only narrows the list, never what "Fetch all" fetches.
+// Fetch all always queues every incomplete title, new content first,
+// independent of the visible filters and sort order.
 function incomplete(media) {
   const items = media.filter(m => (m.total_count || 0) > 0 && m.status !== 'complete');
   const isNew = m => m.is_new || (m.new_episodes || 0) > 0;
@@ -71,11 +61,6 @@ function incomplete(media) {
     return String(a.name).localeCompare(String(b.name));
   });
   return items;
-}
-
-function listed(media) {
-  return incomplete(media).filter(m =>
-    type === 'all' || (type === 'movies' ? m.type !== 'series' : m.type === 'series'));
 }
 
 // One line for the whole queue: progress while running, "stopping" once Stop
@@ -129,10 +114,14 @@ function setupList(steps) {
     </ol>`;
 }
 
-function typeToggle() {
-  return `<div class="segmented missing-types" role="group" aria-label="Show titles">
-    ${TYPES.map(t => `<button type="button" data-action="missing.type" data-type="${t}" aria-pressed="${t === type}">${TYPE_LABELS[t]}</button>`).join('')}
-  </div>`;
+export function missingHeader(missingFiles) {
+  const message = missingFiles > 0
+    ? `${fmt(missingFiles)} ${missingFiles === 1 ? 'file needs' : 'files need'} subtitles`
+    : 'Every file has subtitles.';
+  return `<div class="missing-hero">
+    <div><h1>Missing</h1><p class="text-dim">${message}</p></div>
+    ${missingFiles ? `<button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch all'}</button>` : ''}
+  </div>${retryEntry()}`;
 }
 
 // quotaNote is the fetch-all confirm's quota sentence. SubDL and Wyzie impose
@@ -144,7 +133,6 @@ export function quotaNote(remaining) {
 
 async function fetchAll() {
   if (running || pending) return;
-  // "Fetch all" means all: the type toggle narrows the list, not the queue.
   const ids = incomplete(state.media).map(m => m.id);
   if (ids.length === 0) return;
   pending = true; // a second click must not open another confirm mid-await
@@ -198,13 +186,7 @@ registerActions({
   'missing.add-provider': () => navigate('#/settings/providers'),
   'missing.scan': () => startScan(),
   'missing.fetch-all': fetchAll,
-  'missing.type': (el) => {
-    const t = el.dataset.type;
-    if (!TYPES.includes(t) || t === type) return;
-    type = t;
-    try { localStorage.setItem(TYPE_KEY, t); } catch { /* not fatal */ }
-    update();
-  },
+  'missing.reset-filters': () => toolbar.reset(),
   'missing.choose': async (el) => {
     const id = Number(el.dataset.id);
     let openPicker;
@@ -230,8 +212,6 @@ registerActions({
 
 export function mount(el) {
   root = el;
-  readType();
-  bindViewSwitcher(root, () => update());
   offs = [on('busy', () => applyBusy(root)), on('data', refreshRetries)];
   update();
   if (state.loaded) refreshRetries();
@@ -240,37 +220,32 @@ export function mount(el) {
 export function update() {
   if (!root) return;
   const seq = grid.begin();
-  if (!state.loaded) {
-    root.innerHTML = '<p class="lead">Loading…</p>';
-    return;
-  }
-  const steps = setupSteps(state.health, state.media);
+  const steps = state.loaded && setupSteps(state.health, state.media);
   if (!steps.done) {
-    root.innerHTML = setupList(steps) + retryEntry();
+    toolbar?.destroy();
+    toolbar = null;
+    root.innerHTML = state.loaded
+      ? setupList(steps) + retryEntry()
+      : '<p class="lead">Loading…</p>';
     applyBusy(root);
     return;
   }
+  if (!toolbar) {
+    root.innerHTML = `<div data-missing-head></div>
+      <div data-toolbar></div>
+      <div data-missing-list></div>`;
+    toolbar = mountTitleToolbar(root.querySelector('[data-toolbar]'), 'missing', update);
+  }
   const { missingFiles } = summarize(state.media);
-  const items = missingFiles > 0 ? listed(state.media) : [];
-  const message = missingFiles > 0
-    ? `${fmt(missingFiles)} ${missingFiles === 1 ? 'file needs' : 'files need'} subtitles`
-    : 'Every file has subtitles.';
-  const hero = `<div><h1>Missing</h1><p class="text-dim">${message}</p></div>
-    ${missingFiles ? `<button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch'}</button>` : ''}`;
-  // The view switcher stays on the screen even when nothing is missing; the
-  // type toggle only makes sense with incomplete titles. listView() picks the
-  // renderer (posters, banners and overview render cards).
-  const filterRow = `<div class="missing-filter">
-    ${viewSwitcherHTML(currentView())}
-    ${missingFiles > 0 ? typeToggle() : ''}
-  </div>`;
-  const below = missingFiles > 0
-    ? `${filterRow}
-       ${items.length > 0
-         ? listView(items, running ? marksFor(queueIds, progress.doneIds, progress.activeIds) : NO_MARKS)
-         : `<p class="lead missing-empty">${type === 'series' ? 'No series' : 'No movies'} are missing subtitles.</p>`}`
-    : filterRow;
-  root.innerHTML = `<div class="missing-hero">${hero}</div>${retryEntry()}${below}`;
+  root.querySelector('[data-missing-head]').innerHTML = missingHeader(missingFiles);
+  const items = missingFiles ? toolbar.visible() : [];
+  const list = root.querySelector('[data-missing-list]');
+  list.innerHTML = items.length
+    ? listView(items, running ? marksFor(queueIds, progress.doneIds, progress.activeIds) : NO_MARKS)
+    : missingFiles ? `<div class="title-results-empty">
+        <p>No titles match these filters.</p>
+        <button type="button" class="button" data-action="missing.reset-filters">Reset filters</button>
+      </div>` : '';
   applyBusy(root);
   const view = currentView();
   const card = view === 'posters' ? [postersHTML, hydratePosters]
@@ -293,5 +268,7 @@ export function unmount() {
   offs = [];
   grid.stop();
   clearRetries();
+  toolbar?.destroy();
+  toolbar = null;
   root = null;
 }
