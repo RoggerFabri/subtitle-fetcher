@@ -22,21 +22,30 @@ const (
 
 type client struct {
 	hc       *http.Client
+	base     string // API base URL; tests point it at a local server
 	apiKey   string
 	username string
 	password string
 	token    string
-	mu       sync.Mutex
+	// blocker, when set, records a download-quota deadline so later calls
+	// skip the HTTP round trip entirely until the quota resets.
+	blocker *dailyBlocker
+	mu      sync.Mutex
 }
 
 func newClient(apiKey, username, password string) *client {
 	return &client{
 		hc:       &http.Client{Timeout: 30 * time.Second},
+		base:     apiBase,
 		apiKey:   apiKey,
 		username: username,
 		password: password,
 	}
 }
+
+// osRetryDelay is the pause before the single retry after a retryable status.
+// A package var so tests can shorten it without a real sleep.
+var osRetryDelay = 10 * time.Second
 
 func jsonBody(v any) *bytes.Reader {
 	b, _ := json.Marshal(v)
@@ -66,8 +75,8 @@ func withRetry(label string, doReq func() (*http.Response, error)) (*http.Respon
 	}
 	if retryable(resp.StatusCode) {
 		resp.Body.Close()
-		fmt.Printf("  %s — server returned %d, waiting 10s and retrying…\n", label, resp.StatusCode)
-		time.Sleep(10 * time.Second)
+		fmt.Printf("  %s — server returned %d, waiting %s and retrying…\n", label, resp.StatusCode, osRetryDelay)
+		time.Sleep(osRetryDelay)
 		return doReq()
 	}
 	return resp, nil
@@ -77,7 +86,7 @@ func (c *client) login() error {
 	payload := map[string]string{"username": c.username, "password": c.password}
 
 	doReq := func() (*http.Response, error) {
-		req, _ := http.NewRequest("POST", apiBase+"/login", jsonBody(payload))
+		req, _ := http.NewRequest("POST", c.base+"/login", jsonBody(payload))
 		return c.do(req)
 	}
 
@@ -113,7 +122,7 @@ func (c *client) relogin() error {
 }
 
 func (c *client) logout() {
-	req, _ := http.NewRequest("DELETE", apiBase+"/logout", nil)
+	req, _ := http.NewRequest("DELETE", c.base+"/logout", nil)
 	resp, err := c.do(req)
 	if err == nil {
 		resp.Body.Close()
@@ -123,7 +132,7 @@ func (c *client) logout() {
 func (c *client) search(params map[string]string) ([]map[string]any, error) {
 	time.Sleep(1 * time.Second)
 
-	u, _ := url.Parse(apiBase + "/subtitles")
+	u, _ := url.Parse(c.base + "/subtitles")
 	q := u.Query()
 	for k, v := range params {
 		q.Set(k, v)
@@ -171,7 +180,7 @@ func (c *client) requestDownload(fileID int) (string, error) {
 	payload := map[string]int{"file_id": fileID}
 
 	doReq := func() (*http.Response, error) {
-		req, _ := http.NewRequest("POST", apiBase+"/download", jsonBody(payload))
+		req, _ := http.NewRequest("POST", c.base+"/download", jsonBody(payload))
 		return c.do(req)
 	}
 
@@ -192,8 +201,17 @@ func (c *client) requestDownload(fileID int) (string, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
+		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		if resp.StatusCode == http.StatusNotAcceptable || isDailyLimit(resp.StatusCode, data) {
+			// Download quota hit: block until the supplied reset_at (when it
+			// is still in the future) or the next UTC midnight, so the rest
+			// of the batch stops asking.
+			if c.blocker != nil {
+				until := resetDeadline(data, time.Now())
+				if c.blocker.set(until) {
+					fmt.Printf("[opensubtitles] daily limit reached — skipping until %s\n", formatReset(until))
+				}
+			}
 			return "", errDailyLimit
 		}
 		return "", fmt.Errorf("download request failed %d: %s", resp.StatusCode, data)
@@ -218,7 +236,7 @@ type userInfo struct {
 }
 
 func (c *client) getUser() (*userInfo, error) {
-	req, _ := http.NewRequest("GET", apiBase+"/infos/user", nil)
+	req, _ := http.NewRequest("GET", c.base+"/infos/user", nil)
 	resp, err := withRetry("user", func() (*http.Response, error) { return c.do(req) })
 	if err != nil {
 		return nil, err
@@ -318,6 +336,7 @@ func matchesShow(sub map[string]any, keywords []string) bool {
 type openSubtitlesProvider struct {
 	username, password, apiKey string
 	cl                         *client
+	blocker                    dailyBlocker
 	mu                         sync.Mutex
 }
 
@@ -334,6 +353,7 @@ func (p *openSubtitlesProvider) Open() error {
 		return nil // reuse existing session
 	}
 	p.cl = newClient(p.apiKey, p.username, p.password)
+	p.cl.blocker = &p.blocker
 	return p.cl.login()
 }
 
@@ -351,6 +371,9 @@ func (p *openSubtitlesProvider) Logout() {
 }
 
 func (p *openSubtitlesProvider) SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error) {
+	if p.blocker.blocked(time.Now()) {
+		return nil, errDailyLimit
+	}
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)
@@ -416,6 +439,9 @@ func (p *openSubtitlesProvider) SearchSubtitles(videoPath, show string, keywords
 }
 
 func (p *openSubtitlesProvider) DownloadCandidate(handle, videoPath string) (string, error) {
+	if p.blocker.blocked(time.Now()) {
+		return "", errDailyLimit
+	}
 	fid, err := strconv.Atoi(handle)
 	if err != nil {
 		return "", fmt.Errorf("invalid file id: %w", err)
@@ -445,6 +471,12 @@ func (p *openSubtitlesProvider) DownloadCandidate(handle, videoPath string) (str
 }
 
 func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string) {
+	if p.blocker.blocked(time.Now()) {
+		printMu.Lock()
+		fmt.Printf("[opensubtitles] %s\n  daily limit reached — skipping\n", filepath.Base(videoPath))
+		printMu.Unlock()
+		return false, "quota"
+	}
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)

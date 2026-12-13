@@ -28,9 +28,14 @@ func (b *dailyBlocker) blocked(now time.Time) bool {
 
 // deadline returns the cooldown deadline and whether it is in effect now.
 func (b *dailyBlocker) deadline() (time.Time, bool) {
+	return b.deadlineAt(time.Now())
+}
+
+// deadlineAt returns the cooldown deadline and whether it is in effect at now.
+func (b *dailyBlocker) deadlineAt(now time.Time) (time.Time, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return b.until, time.Now().Before(b.until)
+	return b.until, now.Before(b.until)
 }
 
 // set starts a cooldown until `until`, only ever extending one. It returns true
@@ -46,6 +51,47 @@ func (b *dailyBlocker) set(until time.Time) bool {
 }
 
 var resetAtRe = regexp.MustCompile(`"reset_at"\s*:\s*(\d+)`)
+
+// resetDeadline picks the cooldown deadline from a provider's response body:
+// the supplied reset_at when it is still in the future, otherwise the next UTC
+// midnight. A stale (already past) reset_at must not leave the blocker inert.
+func resetDeadline(body []byte, now time.Time) time.Time {
+	if t, ok := parseResetAt(body); ok && t.After(now) {
+		return t
+	}
+	return nextUTCMidnight(now)
+}
+
+// quotaBlocker is implemented by providers that track a daily-quota deadline.
+// It is optional so the subtitleProvider interface stays unchanged.
+type quotaBlocker interface {
+	quotaDeadlineAt(now time.Time) (time.Time, bool)
+}
+
+// quotaDeadline reports when a provider's daily quota is expected to be
+// available again: its active cooldown deadline, or the next UTC midnight when
+// the provider tracks no active cooldown. Callers should invoke it only for
+// quota outcomes, never to decide whether to search.
+func quotaDeadline(p subtitleProvider, now time.Time) time.Time {
+	if q, ok := p.(quotaBlocker); ok {
+		if until, active := q.quotaDeadlineAt(now); active {
+			return until
+		}
+	}
+	return nextUTCMidnight(now)
+}
+
+func (p *subdlProvider) quotaDeadlineAt(now time.Time) (time.Time, bool) {
+	return p.blocker.deadlineAt(now)
+}
+
+func (p *wyzieProvider) quotaDeadlineAt(now time.Time) (time.Time, bool) {
+	return p.blocker.deadlineAt(now)
+}
+
+func (p *openSubtitlesProvider) quotaDeadlineAt(now time.Time) (time.Time, bool) {
+	return p.blocker.deadlineAt(now)
+}
 
 // parseResetAt extracts wyzie's reset_at epoch seconds from a 429 body.
 func parseResetAt(body []byte) (time.Time, bool) {

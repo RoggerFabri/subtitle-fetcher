@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,10 +19,10 @@ import (
 // per-file attempt state lives on `files`, and a manual delete re-arms it so a
 // removed subtitle is never auto-refetched.
 
-func fileRow(t *testing.T, db *sql.DB, id int64) (attempts int, last, outcome string) {
+func fileRow(t *testing.T, db *sql.DB, id int64) (attempts int, last, outcome, retryAt string) {
 	t.Helper()
-	err := db.QueryRow(`SELECT sub_attempts, sub_last_attempt, sub_last_outcome FROM files WHERE id=?`, id).
-		Scan(&attempts, &last, &outcome)
+	err := db.QueryRow(`SELECT sub_attempts, sub_last_attempt, sub_last_outcome, sub_retry_at FROM files WHERE id=?`, id).
+		Scan(&attempts, &last, &outcome, &retryAt)
 	if err != nil {
 		t.Fatalf("select attempt columns: %v", err)
 	}
@@ -58,15 +59,15 @@ func TestFilesAttemptColumns(t *testing.T) {
 			found[name] = true
 		}
 	}
-	for _, col := range []string{"sub_attempts", "sub_last_attempt", "sub_last_outcome"} {
+	for _, col := range []string{"sub_attempts", "sub_last_attempt", "sub_last_outcome", "sub_retry_at"} {
 		if !found[col] {
 			t.Fatalf("files table is missing column %s", col)
 		}
 	}
 
-	attempts, last, outcome := fileRow(t, s.db, onlyFileID(t, s))
-	if attempts != 0 || last != "" || outcome != "" {
-		t.Fatalf("fresh file defaults = (%d, %q, %q), want (0, '', '')", attempts, last, outcome)
+	attempts, last, outcome, retryAt := fileRow(t, s.db, onlyFileID(t, s))
+	if attempts != 0 || last != "" || outcome != "" || retryAt != "" {
+		t.Fatalf("fresh file defaults = (%d, %q, %q, %q), want (0, '', '', '')", attempts, last, outcome, retryAt)
 	}
 }
 
@@ -96,9 +97,9 @@ func TestDeleteSubtitleRearms(t *testing.T) {
 	if _, err := os.Stat(sidecar); !os.IsNotExist(err) {
 		t.Fatalf("sidecar still on disk: %v", err)
 	}
-	attempts, last, outcome := fileRow(t, s.db, id)
-	if attempts != 0 || last != "" || outcome != "" {
-		t.Fatalf("after delete = (%d, %q, %q), want (0, '', '') — a deleted subtitle must never auto-refetch", attempts, last, outcome)
+	attempts, last, outcome, retryAt := fileRow(t, s.db, id)
+	if attempts != 0 || last != "" || outcome != "" || retryAt != "" {
+		t.Fatalf("after delete = (%d, %q, %q, %q), want (0, '', '', '') — a deleted subtitle must never auto-refetch, override included", attempts, last, outcome, retryAt)
 	}
 	var hasSub int
 	if err := s.db.QueryRow(`SELECT has_subtitle FROM files WHERE id=?`, id).Scan(&hasSub); err != nil || hasSub != 0 {
@@ -106,7 +107,7 @@ func TestDeleteSubtitleRearms(t *testing.T) {
 	}
 }
 
-func TestFailedFetchRecordsAttempt(t *testing.T) {
+func TestFetchFailureDefersThenRecordsNone(t *testing.T) {
 	s := newTestServer(t)
 	mid := insertTestMedia(t, s, "Peppa Pig (2004)", "series")
 	vid := "/media/Peppa Pig/Peppa Pig S04E28.mkv"
@@ -129,34 +130,48 @@ func TestFailedFetchRecordsAttempt(t *testing.T) {
 
 	fid := onlyFileID(t, s)
 	media := apiMedia{ID: mid, Name: "Peppa Pig", Type: "series", ImdbID: "0426769"}
-
-	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
-
-	attempts, last, outcome := fileRow(t, s.db, fid)
-	if attempts != 1 {
-		t.Fatalf("sub_attempts = %d, want 1", attempts)
-	}
-	if outcome != "error" {
-		t.Fatalf("sub_last_outcome = %q, want error", outcome)
-	}
-	ts, err := time.Parse(time.RFC3339, last)
-	if err != nil || !strings.HasSuffix(last, "Z") {
-		t.Fatalf("sub_last_attempt = %q (parse err %v), want RFC3339 UTC (Z)", last, err)
-	}
-	if ts.Location() != time.UTC {
-		t.Fatalf("sub_last_attempt parsed as %v, want UTC", ts.Location())
+	fetch := func() {
+		s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
 	}
 
-	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
-	if attempts, _, _ = fileRow(t, s.db, fid); attempts != 2 {
-		t.Fatalf("sub_attempts after second failure = %d, want 2", attempts)
+	// A 5xx means the provider was unavailable: defer, earn no strike, retry in 1h.
+	fetch()
+	attempts, last, outcome, retryAt := fileRow(t, s.db, fid)
+	if attempts != 0 || outcome != "error" {
+		t.Fatalf("after 500 = (%d, %q), want (0, error) — an unavailable provider earns no strike", attempts, outcome)
+	}
+	if !strings.HasSuffix(last, "Z") {
+		t.Fatalf("sub_last_attempt = %q, want the actual check time in RFC3339 UTC (Z)", last)
+	}
+	ts, err := time.Parse(time.RFC3339, retryAt)
+	if err != nil || !strings.HasSuffix(retryAt, "Z") || ts.Location() != time.UTC {
+		t.Fatalf("sub_retry_at = %q (parse err %v), want RFC3339 UTC (Z)", retryAt, err)
+	}
+	if d := ts.Sub(time.Now().Add(time.Hour)); d > 2*time.Minute || d < -2*time.Minute {
+		t.Fatalf("first deferral = %s, want ~now+1h", ts)
 	}
 
+	// A consecutive deferral backs off to 6h instead of hammering hourly forever.
+	fetch()
+	attempts, _, _, retryAt = fileRow(t, s.db, fid)
+	if attempts != 0 {
+		t.Fatalf("sub_attempts after second deferral = %d, want 0", attempts)
+	}
+	ts, err = time.Parse(time.RFC3339, retryAt)
+	if err != nil {
+		t.Fatalf("sub_retry_at %q: %v", retryAt, err)
+	}
+	if d := ts.Sub(time.Now().Add(6 * time.Hour)); d > 2*time.Minute || d < -2*time.Minute {
+		t.Fatalf("consecutive deferral = %s, want ~now+6h", ts)
+	}
+
+	// Failure then recovery: a genuine none strikes, restores the normal
+	// schedule and clears the override.
 	atomic.StoreInt32(&mode, 1)
-	s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
-	attempts, _, outcome = fileRow(t, s.db, fid)
-	if attempts != 3 || outcome != "none" {
-		t.Fatalf("after 200-empty: attempts=%d outcome=%q, want 3/none", attempts, outcome)
+	fetch()
+	attempts, _, outcome, retryAt = fileRow(t, s.db, fid)
+	if attempts != 1 || outcome != "none" || retryAt != "" {
+		t.Fatalf("after 200-empty: attempts=%d outcome=%q retry_at=%q, want 1/none/''", attempts, outcome, retryAt)
 	}
 }
 
@@ -180,22 +195,6 @@ func TestRetryBackoff(t *testing.T) {
 		if d != c.want || ok != c.ok {
 			t.Errorf("retryBackoff(%d) = (%v, %v), want (%v, %v)", c.attempts, d, ok, c.want, c.ok)
 		}
-	}
-}
-
-func TestRetryDue(t *testing.T) {
-	now := time.Now()
-	if !retryDue(now.Add(-25*time.Hour), 1, now) {
-		t.Error("25h after a 1st failure must be due")
-	}
-	if retryDue(now.Add(-23*time.Hour), 1, now) {
-		t.Error("23h after a 1st failure must not be due")
-	}
-	if retryDue(now.Add(-48*time.Hour), 6, now) {
-		t.Error("attempt 6 is terminal, never due")
-	}
-	if retryDue(now.Add(-48*time.Hour), 0, now) {
-		t.Error("attempt 0 was never fetched, never due")
 	}
 }
 
@@ -225,7 +224,7 @@ func TestSweepRetryableEligibility(t *testing.T) {
 		attempts    int
 		hasSub      bool
 	}{
-		{"Peppa Pig S04E28.mkv", "Peppa Pig", 48 * time.Hour, 1, false},
+		{"Peppa Pig S04E28.mkv", "Peppa Pig", 24 * time.Hour, 1, false},
 		{"Chappie S01E01.mkv", "Fresh Show", time.Hour, 1, false},
 		{"Dormant S01E01.mkv", "Dormant Show", 48 * time.Hour, 6, false},
 		{"Hassub S01E01.mkv", "Has Sub Show", 48 * time.Hour, 1, true},
@@ -246,12 +245,12 @@ func TestSweepRetryableEligibility(t *testing.T) {
 	if got := atomic.LoadInt32(&hits); got != 1 {
 		t.Fatalf("HTTP hits = %d, want 1 (only the due row)", got)
 	}
-	attempts, _, outcome := fileRow(t, s.db, ids[0])
+	attempts, _, outcome, _ := fileRow(t, s.db, ids[0])
 	if attempts != 2 || outcome != "none" {
 		t.Fatalf("due row after sweep = (%d, %q), want (2, none)", attempts, outcome)
 	}
 	for i := 1; i < len(ids); i++ {
-		a, last, _ := fileRow(t, s.db, ids[i])
+		a, last, _, _ := fileRow(t, s.db, ids[i])
 		if a != rows[i].attempts || last != now.Add(-rows[i].age).UTC().Format(time.RFC3339) {
 			t.Fatalf("row %d touched: attempts=%d last=%q", i, a, last)
 		}
@@ -270,4 +269,358 @@ func onlyFileIDFor(t *testing.T, s *server, mediaID int64) int64 {
 		t.Fatalf("select file id for media %d: %v", mediaID, err)
 	}
 	return id
+}
+
+func TestRetryDeadline(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	override := now.Add(time.Hour).UTC().Format(time.RFC3339)
+
+	// An override schedules even at 0 attempts and wins over a due backoff.
+	next, ok := retryDeadline(now.Add(-48*time.Hour).UTC().Format(time.RFC3339), 1, override)
+	if !ok || !next.Equal(now.Add(time.Hour)) {
+		t.Fatalf("override = (%v, %v), want %v scheduled", next, ok, now.Add(time.Hour))
+	}
+	// The exact due boundary is inclusive: due once now reaches the moment.
+	next, _ = retryDeadline("", 0, now.UTC().Format(time.RFC3339))
+	if now.Before(next) {
+		t.Fatal("now == override must be due")
+	}
+	if past := now.Add(-time.Second); !past.Before(next) {
+		t.Fatal("1s before the override must not be due")
+	}
+	if future := now.Add(time.Second); future.Before(next) {
+		t.Fatal("1s after the override must be due")
+	}
+
+	// Without an override the escalating backoff is unchanged.
+	next, ok = retryDeadline(now.Add(-25*time.Hour).UTC().Format(time.RFC3339), 1, "")
+	if !ok || !next.Equal(now.Add(-time.Hour)) || now.Before(next) {
+		t.Fatalf("backoff due = (%v, %v), want %v due", next, ok, now.Add(-time.Hour))
+	}
+	next, ok = retryDeadline(now.Add(-23*time.Hour).UTC().Format(time.RFC3339), 1, "")
+	if !ok || !now.Before(next) {
+		t.Fatalf("fresh backoff = (%v, %v), want not due yet", next, ok)
+	}
+
+	// Terminal, never-queued and corrupt rows schedule nothing.
+	if _, ok = retryDeadline("", 6, override); ok {
+		t.Fatal("an unavailable provider must not revive an exhausted file")
+	}
+	if _, ok = retryDeadline(now.Add(-48*time.Hour).UTC().Format(time.RFC3339), 6, ""); ok {
+		t.Fatal("attempt 6 is terminal, must not schedule")
+	}
+	if _, ok = retryDeadline("", 0, ""); ok {
+		t.Fatal("never-attempted rows must not schedule")
+	}
+	if _, ok = retryDeadline("garbage", 1, ""); ok {
+		t.Fatal("corrupt last_attempt must not schedule")
+	}
+	// A corrupt override falls back to the backoff schedule, it does not kill the row.
+	if next, ok = retryDeadline(now.Add(-25*time.Hour).UTC().Format(time.RFC3339), 1, "garbage"); !ok || !next.Equal(now.Add(-time.Hour)) {
+		t.Fatalf("corrupt override = (%v, %v), want the backoff schedule", next, ok)
+	}
+
+	if ts, ok := parseRetryOverride("2026-12-13T12:00:00Z"); !ok || ts.Location() != time.UTC {
+		t.Fatalf("parseRetryOverride = (%v, %v), want UTC", ts, ok)
+	}
+	if _, ok = parseRetryOverride(""); ok {
+		t.Fatal("empty override must be absent")
+	}
+	if _, ok = parseRetryOverride("garbage"); ok {
+		t.Fatal("corrupt override must be absent")
+	}
+}
+
+func TestDeferralOverride(t *testing.T) {
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	blocked := &subdlProvider{}
+	blocked.blocker.set(now.Add(30 * time.Minute))
+	providers := []subtitleProvider{blocked, &wyzieProvider{}}
+	prev := now.Add(-time.Hour).UTC().Format(time.RFC3339)
+
+	cases := []struct {
+		name  string
+		trace []providerAttempt
+		prev  string
+		want  time.Time
+	}{
+		{"quota uses the provider's actual reset", []providerAttempt{{"subdl", "quota"}}, "", now.Add(30 * time.Minute)},
+		{"earliest of quota and transient wins", []providerAttempt{{"subdl", "quota"}, {"wyzie", "error"}}, "", now.Add(30 * time.Minute)},
+		{"first transient deferral is 1h", []providerAttempt{{"subdl", "error"}}, "", now.Add(time.Hour)},
+		{"consecutive deferrals back off to 6h", []providerAttempt{{"subdl", "error"}}, prev, now.Add(6 * time.Hour)},
+		{"mixed error+none still defers", []providerAttempt{{"subdl", "error"}, {"wyzie", "none"}}, "", now.Add(time.Hour)},
+		{"timeout defers like a transient", []providerAttempt{{"wyzie", "timeout"}}, "", now.Add(time.Hour)},
+		{"skipped only defers 24h", []providerAttempt{{"wyzie", "skipped"}}, "", now.Add(24 * time.Hour)},
+		{"skipped plus quota defers at the reset", []providerAttempt{{"wyzie", "skipped"}, {"subdl", "quota"}}, "", now.Add(30 * time.Minute)},
+	}
+	for _, c := range cases {
+		if got := deferralOverride(c.trace, providers, c.prev, now); !got.Equal(c.want) {
+			t.Errorf("%s: deferralOverride = %s, want %s", c.name, got.UTC(), c.want)
+		}
+	}
+}
+
+func TestDeferralQuotaUsesResetDeadline(t *testing.T) {
+	s := newTestServer(t)
+	mid := insertTestMedia(t, s, "Inception (2010)", "movie")
+	dir := t.TempDir()
+	vid := filepath.Join(dir, "Inception.mkv")
+	insertTestFile(t, s, mid, vid, false)
+	setSetting(s.db, settingProviderOrder, "subdl")
+	setSetting(s.db, settingSubDLApiKey, "k")
+
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"status":true,"subtitles":[]}`)
+	}))
+	defer srv.Close()
+
+	reset := time.Now().Add(3 * time.Hour)
+	p := &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+	p.blocker.set(reset)
+	s.subdlProv = p
+
+	fid := onlyFileID(t, s)
+	media := apiMedia{ID: mid, Name: "Inception", Type: "movie", ImdbID: "0426769"}
+	fetch := func() {
+		s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
+	}
+
+	// A quota deferral uses the provider's actual reset, never the transient delay.
+	fetch()
+	attempts, _, outcome, retryAt := fileRow(t, s.db, fid)
+	if attempts != 0 || outcome != "error" {
+		t.Fatalf("quota deferral = (%d, %q), want (0, error) — no strike", attempts, outcome)
+	}
+	if want := reset.UTC().Format(time.RFC3339); retryAt != want {
+		t.Fatalf("sub_retry_at = %q, want the quota reset %q", retryAt, want)
+	}
+
+	// A consecutive deferral keeps the real reset; the 6h backoff must not
+	// pull the check earlier than the quota can recover.
+	fetch()
+	if _, _, _, retryAt = fileRow(t, s.db, fid); retryAt != reset.UTC().Format(time.RFC3339) {
+		t.Fatalf("consecutive quota deferral sub_retry_at = %q, want unchanged %q", retryAt, reset.UTC().Format(time.RFC3339))
+	}
+
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("blocked provider made %d HTTP calls", got)
+	}
+
+	// Recovery: an unblocked provider answering empty is a genuine none —
+	// strike, normal schedule, override cleared.
+	s.subdlProv = &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+	fetch()
+	attempts, _, outcome, retryAt = fileRow(t, s.db, fid)
+	if calls.Load() == 0 || attempts != 1 || outcome != "none" || retryAt != "" {
+		t.Fatalf("after recovery: %d calls, (%d, %q, %q), want a search and (1, none, '')", calls.Load(), attempts, outcome, retryAt)
+	}
+}
+
+func TestSweepRetryableDeferrals(t *testing.T) {
+	s := newTestServer(t)
+	setSetting(s.db, settingProviderOrder, "subdl")
+	setSetting(s.db, settingSubDLApiKey, "k")
+
+	var mu sync.Mutex
+	hits := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		for name := range hits {
+			if strings.Contains(r.URL.RawQuery, name) {
+				hits[name]++
+			}
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"status":true,"subtitles":[]}`)
+	}))
+	defer srv.Close()
+	s.subdlProv = &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+
+	now := time.Now().UTC()
+	rfc := func(t time.Time) string { return t.Format(time.RFC3339) }
+	specs := []struct {
+		name     string
+		hasSub   bool
+		attempts int
+		last     string
+		outcome  string
+		retryAt  string
+	}{
+		{"Deferred", false, 0, "", "error", rfc(now.Add(-time.Minute))},                       // override at 0 attempts: swept
+		{"Boundary", false, 0, "", "error", rfc(now)},                                         // exact due boundary: swept
+		{"Future", false, 1, rfc(now.Add(-48 * time.Hour)), "error", rfc(now.Add(time.Hour))}, // override wins over a due backoff
+		{"Never", false, 0, "", "", ""},                                                       // never queued: protected
+		{"Corrupt", false, 0, "", "error", "garbage"},                                         // corrupt override: excluded
+		{"Recent", false, 1, rfc(now.Add(-time.Hour)), "error", ""},                           // the 24h prefilter still guards schedule rows
+		{"Hassub", true, 0, "", "error", rfc(now.Add(-time.Hour))},                            // has a subtitle: excluded
+	}
+	ids := map[string]int64{}
+	for _, sp := range specs {
+		mid := insertTestMedia(t, s, sp.name, "series")
+		s.db.Exec(`UPDATE media SET imdb_id=? WHERE id=?`, "tt000000"+sp.name, mid)
+		insertTestFile(t, s, mid, "/media/"+sp.name+"/"+sp.name+" S01E01.mkv", sp.hasSub)
+		var id int64
+		if err := s.db.QueryRow(`SELECT id FROM files WHERE media_id=?`, mid).Scan(&id); err != nil {
+			t.Fatalf("select file for %s: %v", sp.name, err)
+		}
+		ids[sp.name] = id
+		if _, err := s.db.Exec(`UPDATE files SET sub_attempts=?, sub_last_attempt=?, sub_last_outcome=?, sub_retry_at=? WHERE id=?`,
+			sp.attempts, sp.last, sp.outcome, sp.retryAt, id); err != nil {
+			t.Fatalf("seed %s: %v", sp.name, err)
+		}
+		mu.Lock()
+		hits[sp.name] = 0
+		mu.Unlock()
+	}
+
+	s.sweepRetryable(now)
+
+	mu.Lock()
+	deferredHits := hits["Deferred"] + hits["Boundary"]
+	mu.Unlock()
+	for _, swept := range []string{"Deferred", "Boundary"} {
+		mu.Lock()
+		h := hits[swept]
+		mu.Unlock()
+		if h == 0 {
+			t.Fatalf("%s was due but never fetched", swept)
+		}
+		attempts, last, outcome, retryAt := fileRow(t, s.db, ids[swept])
+		if attempts != 1 || outcome != "none" || retryAt != "" {
+			t.Fatalf("%s after sweep = (%d, %q, %q), want (1, none, '')", swept, attempts, outcome, retryAt)
+		}
+		if !strings.HasSuffix(last, "Z") {
+			t.Fatalf("%s sub_last_attempt = %q, want RFC3339 UTC (Z)", swept, last)
+		}
+	}
+	for _, untouched := range []string{"Future", "Never", "Corrupt", "Recent", "Hassub"} {
+		mu.Lock()
+		h := hits[untouched]
+		mu.Unlock()
+		if h != 0 {
+			t.Fatalf("%s fetched %d times, want 0", untouched, h)
+		}
+	}
+	fa, fl, fo, fr := fileRow(t, s.db, ids["Future"])
+	if fa != 1 || fo != "error" || fl != specs[2].last || fr != specs[2].retryAt {
+		t.Fatalf("Future row touched: (%d, %q, %q, %q)", fa, fl, fo, fr)
+	}
+
+	// A second sweep at the same instant must not refetch: the swept rows are
+	// back on the normal schedule and everything else is still not due.
+	s.sweepRetryable(now)
+	mu.Lock()
+	defer mu.Unlock()
+	if hits["Deferred"]+hits["Boundary"] != deferredHits {
+		t.Fatalf("second sweep refetched: hits %d, want %d", hits["Deferred"]+hits["Boundary"], deferredHits)
+	}
+}
+
+func TestDeferralSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DB_PATH", dir)
+	db1, err := openDB(dir)
+	if err != nil {
+		t.Fatalf("openDB: %v", err)
+	}
+	mid, err := upsertMedia(db1, "/media/Peppa Pig", "Peppa Pig", "series")
+	if err != nil {
+		t.Fatalf("upsertMedia: %v", err)
+	}
+	path := "/media/Peppa Pig/Peppa Pig S01E01.mkv"
+	if err := upsertFile(db1, mid, path, nil, nil, false, ""); err != nil {
+		t.Fatalf("upsertFile: %v", err)
+	}
+	var id int64
+	if err := db1.QueryRow(`SELECT id FROM files WHERE path=?`, path).Scan(&id); err != nil {
+		t.Fatalf("select file: %v", err)
+	}
+	future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	if _, err := db1.Exec(`UPDATE files SET sub_last_outcome='error', sub_retry_at=? WHERE id=?`, future, id); err != nil {
+		t.Fatalf("seed deferral: %v", err)
+	}
+	if err := db1.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	// Process restart: the migration is a no-op and the persisted override
+	// — all retry state lives in the DB — comes back untouched.
+	db2, err := openDB(dir)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	defer db2.Close()
+	attempts, last, outcome, retryAt := fileRow(t, db2, id)
+	if attempts != 0 || last != "" || outcome != "error" || retryAt != future {
+		t.Fatalf("after restart = (%d, %q, %q, %q), want (0, '', error, %q)", attempts, last, outcome, retryAt, future)
+	}
+}
+
+func TestSuccessfulFallbackClearsDeferral(t *testing.T) {
+	s := newTestServer(t)
+	dir := t.TempDir()
+	vid := filepath.Join(dir, "Inception.mkv")
+	mid := insertTestMedia(t, s, "Inception (2010)", "movie")
+	insertTestFile(t, s, mid, vid, false)
+	setSetting(s.db, settingProviderOrder, "opensubtitles")
+	setSetting(s.db, settingOSUsername, "u")
+	setSetting(s.db, settingOSPassword, "p")
+	setSetting(s.db, settingOSApiKey, "k")
+
+	// Seed a prior deferral so a success must clear it.
+	fid := onlyFileID(t, s)
+	past := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+	if _, err := s.db.Exec(`UPDATE files SET sub_last_outcome='error', sub_retry_at=? WHERE id=?`, past, fid); err != nil {
+		t.Fatalf("seed deferral: %v", err)
+	}
+
+	var srvURL string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/subtitles":
+			io.WriteString(w, `{"data":[{"attributes":{"release":"Inception.2010.1080p.BDRip","files":[{"file_id":42}]}}]}`)
+		case "/download":
+			io.WriteString(w, `{"link":"`+srvURL+`/file.srt"}`)
+		case "/file.srt":
+			w.Header().Set("Content-Type", "text/plain")
+			io.WriteString(w, "1\n00:00:01,000 --> 00:00:02,000\nhi\n")
+		default: // login and anything else
+			io.WriteString(w, `{}`)
+		}
+	}))
+	defer srv.Close()
+	srvURL = srv.URL
+
+	p := &openSubtitlesProvider{}
+	p.cl = &client{hc: srv.Client(), base: srv.URL, apiKey: "k", username: "u", password: "p", token: "t"}
+	p.cl.blocker = &p.blocker
+	s.osProvider = p
+
+	media := apiMedia{ID: mid, Name: "Inception", Type: "movie", ImdbID: "0426769"}
+	res := s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("manual"))
+	if res["downloaded"] != 1 {
+		t.Fatalf("fetch result = %v, want 1 downloaded", res)
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "Inception.srt"))
+	if err != nil || !strings.Contains(string(data), "hi") {
+		t.Fatalf("srt on disk = %q (err %v), want the downloaded content", data, err)
+	}
+	var hasSub int
+	var subName string
+	if err := s.db.QueryRow(`SELECT has_subtitle, subtitle_name FROM files WHERE id=?`, fid).Scan(&hasSub, &subName); err != nil {
+		t.Fatalf("select file: %v", err)
+	}
+	if hasSub != 1 || subName != "Inception.srt" {
+		t.Fatalf("file = (%d, %q), want (1, Inception.srt)", hasSub, subName)
+	}
+	// Success wins: the deferral override is cleared, no strike recorded.
+	attempts, _, _, retryAt := fileRow(t, s.db, fid)
+	if attempts != 0 || retryAt != "" {
+		t.Fatalf("after success = (%d, %q), want (0, '') — success clears the deferral", attempts, retryAt)
+	}
 }

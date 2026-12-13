@@ -64,13 +64,14 @@ export function queueHTML(items, summary) {
 }
 
 export function detailHTML(file) {
-  const status = file.terminal ? 'Stopped retrying' : file.due ? 'Queued for the next check' : `Scheduled for ${dayOf(file.next_due)}`;
-  const reason = file.outcome === 'none' ? 'No matching subtitles found.'
+  const status = file.terminal ? 'Stopped retrying' : file.due ? 'Queued for the next check'
+    : file.deferred ? `Next check on or after ${dayOf(file.next_due)}, ${esc(file.next_due.slice(11, 16))} UTC`
+    : `Scheduled for ${dayOf(file.next_due)}`;
+  const reason = file.deferred ? 'The search couldn’t finish. This check didn’t count toward the retry limit.'
+    : file.outcome === 'none' ? 'No matching subtitles found.'
     : file.outcome === 'error' ? 'At least one provider returned an error.' : esc(file.outcome);
-  // Re-arming clears outcome and backdates last_attempt. Neither that time
-  // nor the adjusted attempt counter represents an actual provider check.
   const checked = reason ? `<p>${reason}</p><small>Last checked ${dayOf(file.last_attempt)}, ${esc(file.last_attempt.slice(11, 16))} UTC</small>
-    <small>${plural(file.attempts, 'recorded attempt', 'recorded attempts')}</small>` : '';
+    ${file.attempts ? `<small>${plural(file.attempts, 'recorded attempt', 'recorded attempts')}</small>` : ''}` : '';
   return `<div class="sheet-body">
     <header class="retry-head">${cover(file)}<div><h2 id="retry-name">${esc(file.media_name)}</h2>${esc(episodeCode(file.season, file.episode))}</div>
       <button class="icon-button" data-action="retry.dismiss" aria-label="Close" autofocus>${icon('close')}</button>

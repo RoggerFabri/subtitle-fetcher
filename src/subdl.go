@@ -17,6 +17,10 @@ import (
 const subdlAPIBase = "https://api.subdl.com/api/v1/subtitles"
 const subdlDLBase = "https://dl.subdl.com/subtitle"
 
+// subdlRetryDelay is the pause before the single burst-limit retry.
+// A package var so tests can shorten it without a real sleep.
+var subdlRetryDelay = 3 * time.Second
+
 // --- subdlProvider implements subtitleProvider via the SubDL API. ---
 
 type subdlProvider struct {
@@ -265,14 +269,14 @@ func (p *subdlProvider) search(params map[string]string) ([]map[string]any, erro
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 		resp.Body.Close()
 		if isDailyLimit(resp.StatusCode, body) {
-			until := nextUTCMidnight(time.Now())
+			until := resetDeadline(body, time.Now())
 			if p.blocker.set(until) {
 				fmt.Printf("[subdl] daily limit reached — skipping until %s\n", formatReset(until))
 			}
 			return nil, errDailyLimit
 		}
-		fmt.Printf("[subdl] rate limited (%d), retrying in 3s…\n", resp.StatusCode)
-		time.Sleep(3 * time.Second)
+		fmt.Printf("[subdl] rate limited (%d), retrying in %s…\n", resp.StatusCode, subdlRetryDelay)
+		time.Sleep(subdlRetryDelay)
 		req2, _ := http.NewRequest("GET", u.String(), nil)
 		req2.Header.Set("Accept", "application/json")
 		resp, err = p.hc.Do(req2)
@@ -284,6 +288,14 @@ func (p *subdlProvider) search(params map[string]string) ([]map[string]any, erro
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		data, _ := io.ReadAll(resp.Body)
+		if isDailyLimit(resp.StatusCode, data) {
+			// The daily limit can surface on the response after a burst retry.
+			until := resetDeadline(data, time.Now())
+			if p.blocker.set(until) {
+				fmt.Printf("[subdl] daily limit reached — skipping until %s\n", formatReset(until))
+			}
+			return nil, errDailyLimit
+		}
 		return nil, fmt.Errorf("search failed %d: %s", resp.StatusCode, data)
 	}
 

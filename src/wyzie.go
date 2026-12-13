@@ -15,6 +15,16 @@ import (
 
 const wyzieBase = "https://sub.wyzie.io/search"
 
+// wyzieBurstRetryDelay is the pause before the single burst-limit retry.
+// A package var so tests can shorten it without a real sleep.
+var wyzieBurstRetryDelay = 5 * time.Second
+
+// isNoSubtitlesBody reports whether a 400/404 body is wyzie's explicit empty
+// result. Any other body at those codes is a genuine failure, not "none".
+func isNoSubtitlesBody(body []byte) bool {
+	return strings.Contains(strings.ToLower(string(body)), "no subtitles found")
+}
+
 type wyzieProvider struct {
 	apiKey  string
 	hc      *http.Client
@@ -101,41 +111,12 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		return flush(false), "none"
 	}
 
-	// Ensure SRT format on download URL
-	dlURL := rawURL
-	if !strings.Contains(dlURL, "format=") {
-		sep := "?"
-		if strings.Contains(dlURL, "?") {
-			sep = "&"
-		}
-		dlURL += sep + "format=srt&encoding=utf-8"
-	}
-	lines = append(lines, fmt.Sprintf("\n  Downloading: %s", dlURL))
-
-	resp, err := p.hc.Get(dlURL)
+	saved, err := p.DownloadCandidate(rawURL, videoPath)
 	if err != nil {
 		lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
 		return flush(false), providerFailure(err)
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		lines = append(lines, fmt.Sprintf("\n  Download failed: HTTP %d", resp.StatusCode))
-		return flush(false), "error"
-	}
-
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		lines = append(lines, fmt.Sprintf("\n  Read failed: %v", err))
-		return flush(false), "error"
-	}
-
-	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
-	if err := os.WriteFile(outPath, data, 0o644); err != nil {
-		lines = append(lines, fmt.Sprintf("\n  Write failed: %v", err))
-		return flush(false), "error"
-	}
-
-	lines = append(lines, fmt.Sprintf("\n  Saved: %s", filepath.Base(outPath)))
+	lines = append(lines, fmt.Sprintf("\n  Saved: %s", saved))
 	return flush(true), ""
 }
 
@@ -183,6 +164,9 @@ func (p *wyzieProvider) SearchSubtitles(videoPath, show string, keywords []strin
 }
 
 func (p *wyzieProvider) DownloadCandidate(handle, videoPath string) (string, error) {
+	if p.blocker.blocked(time.Now()) {
+		return "", errDailyLimit
+	}
 	dlURL := handle
 	if !strings.Contains(dlURL, "format=") {
 		sep := "?"
@@ -196,6 +180,16 @@ func (p *wyzieProvider) DownloadCandidate(handle, videoPath string) (string, err
 		return "", err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusTooManyRequests {
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if err != nil {
+			return "", err
+		}
+		if isDailyLimit(resp.StatusCode, body) {
+			p.blocker.set(resetDeadline(body, time.Now()))
+			return "", errDailyLimit
+		}
+	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("subtitle download failed: HTTP %d", resp.StatusCode)
 	}
@@ -240,16 +234,17 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode == 400 {
-		// Wyzie returns 400 "No subtitles found" instead of 200+empty array.
-		return nil, nil
+	if resp.StatusCode == 400 || resp.StatusCode == 404 {
+		// Wyzie answers an empty result with 400/404 plus an explicit
+		// "No subtitles found" body; anything else there is a real error.
+		if isNoSubtitlesBody(body) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("search failed %d (url=%s): %s", resp.StatusCode, maskURL, body)
 	}
 	if resp.StatusCode == 403 || resp.StatusCode == 429 || resp.StatusCode == 503 {
 		if isDailyLimit(resp.StatusCode, body) {
-			until, ok := parseResetAt(body)
-			if !ok {
-				until = nextUTCMidnight(time.Now())
-			}
+			until := resetDeadline(body, time.Now())
 			if p.blocker.set(until) {
 				fmt.Printf("[wyzie] daily limit reached — skipping until %s\n", formatReset(until))
 			}
@@ -257,8 +252,8 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 		}
 		// Wyzie occasionally returns 403 as a transient throttle signal.
 		// Wait and retry once before giving up.
-		fmt.Printf("[wyzie] server returned %d, waiting 5s and retrying…\n", resp.StatusCode)
-		time.Sleep(5 * time.Second)
+		fmt.Printf("[wyzie] server returned %d, waiting %s and retrying…\n", resp.StatusCode, wyzieBurstRetryDelay)
+		time.Sleep(wyzieBurstRetryDelay)
 		req2, _ := http.NewRequest("GET", u.String(), nil)
 		req2.Header.Set("Accept", "application/json")
 		resp2, err2 := p.hc.Do(req2)
@@ -267,8 +262,18 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 		}
 		defer resp2.Body.Close()
 		body, _ = io.ReadAll(resp2.Body)
-		if resp2.StatusCode == 400 {
-			return nil, nil
+		if isDailyLimit(resp2.StatusCode, body) {
+			// The daily limit can surface on the response after a burst retry.
+			until := resetDeadline(body, time.Now())
+			if p.blocker.set(until) {
+				fmt.Printf("[wyzie] daily limit reached — skipping until %s\n", formatReset(until))
+			}
+			return nil, errDailyLimit
+		}
+		if resp2.StatusCode == 400 || resp2.StatusCode == 404 {
+			if isNoSubtitlesBody(body) {
+				return nil, nil
+			}
 		}
 		if resp2.StatusCode < 200 || resp2.StatusCode >= 300 {
 			return nil, fmt.Errorf("search failed %d (url=%s): %s", resp2.StatusCode, maskURL, body)

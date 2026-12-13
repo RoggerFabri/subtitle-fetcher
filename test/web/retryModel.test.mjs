@@ -47,6 +47,18 @@ test('manually queued files never show a synthetic check time or another queue b
   assert.doesNotMatch(html, /Last checked|Queue for next check|recorded attempt/);
 });
 
+test('provider deferral shows the retry threshold without claiming an attempt was spent', () => {
+  const deferred = item({ deferred: true, attempts: 0, outcome: 'error', next_due: '2026-12-13T04:30:00Z' });
+  const html = detailHTML(deferred);
+  assert.match(html, /13 Dec, 04:30 UTC/);
+  assert.match(html, /didn’t count/);
+  assert.doesNotMatch(html, /0 recorded attempts|Stopped retrying/);
+  const due = detailHTML({ ...deferred, attempts: 5, due: true });
+  assert.match(due, /Queued for the next check/);
+  assert.match(due, /5 recorded attempts/);
+  assert.doesNotMatch(due, /04:30 UTC|Queue for next check/);
+});
+
 test('movies and unnumbered files retain their escaped names and failure details', () => {
   const f = item({ media_type: 'movie', media_name: '<Movie>', file: 'a&b.mkv',
     season: null, episode: null, outcome: 'error', terminal: true });

@@ -116,14 +116,22 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia, run act
 				if sp := subtitlePath(file.Path); sp != "" {
 					subName = baseName(sp)
 				}
-				s.db.Exec(`UPDATE files SET has_subtitle=1, subtitle_name=? WHERE id=?`, subName, file.ID)
+				s.db.Exec(`UPDATE files SET has_subtitle=1, subtitle_name=?, sub_retry_at='' WHERE id=?`, subName, file.ID)
 			} else {
 				failed++
-				// Retry-queue bookkeeping: the auto-sweep re-queues files with
-				// has_subtitle=0, so the per-file attempt state drives backoff
-				// and the cooldown; a manual delete resets it (handleDeleteSubtitle).
-				s.db.Exec(`UPDATE files SET sub_attempts=sub_attempts+1, sub_last_attempt=?, sub_last_outcome=? WHERE id=?`,
-					time.Now().UTC().Format(time.RFC3339), outcome, file.ID)
+				// Only a completed search spends an attempt. A later success
+				// from another fetch must win over a stale failure.
+				checked := time.Now().UTC()
+				if outcome == "none" {
+					s.db.Exec(`UPDATE files SET sub_attempts=sub_attempts+1, sub_last_attempt=?, sub_last_outcome=?, sub_retry_at='' WHERE id=? AND has_subtitle=0`,
+						checked.Format(time.RFC3339), outcome, file.ID)
+				} else {
+					var prevRetryAt string
+					s.db.QueryRow(`SELECT sub_retry_at FROM files WHERE id=? AND sub_last_outcome='error'`, file.ID).Scan(&prevRetryAt)
+					override := deferralOverride(trace, providers, prevRetryAt, checked)
+					s.db.Exec(`UPDATE files SET sub_last_attempt=?, sub_last_outcome='error', sub_retry_at=? WHERE id=? AND has_subtitle=0 AND sub_attempts<6`,
+						checked.Format(time.RFC3339), override.Format(time.RFC3339), file.ID)
+				}
 			}
 			s.recordActivity(run, media, file, outcome, trace)
 		}(f)
@@ -136,6 +144,49 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia, run act
 
 	fmt.Printf("[fetch] %s — done: %d downloaded, %d failed\n", media.Name, ok, failed)
 	return map[string]any{"downloaded": ok, "failed": failed}
+}
+
+// deferralOverride picks when to re-check a file whose fetch failed without a
+// genuine verdict: the earliest recovery among the failed providers — a quota
+// reset for "quota", the transient delay otherwise — or 24h when every
+// provider merely skipped for lack of an identifier. The transient delay backs
+// off after a consecutive deferral so blocked providers are not hammered every
+// hour forever.
+func deferralOverride(trace []providerAttempt, providers []subtitleProvider, prevRetryAt string, now time.Time) time.Time {
+	transient := deferTransient
+	if _, ok := parseRetryOverride(prevRetryAt); ok {
+		transient = deferRepeat
+	}
+	earliest := time.Time{}
+	failed, skipped := 0, 0
+	for _, a := range trace {
+		switch a.Outcome {
+		case "quota", "timeout", "error":
+			failed++
+			d := now.Add(transient)
+			if a.Outcome == "quota" {
+				for _, p := range providers {
+					if p.Name() == a.Provider {
+						d = quotaDeadline(p, now)
+						break
+					}
+				}
+			}
+			if earliest.IsZero() || d.Before(earliest) {
+				earliest = d
+			}
+		case "skipped":
+			skipped++
+		}
+	}
+	switch {
+	case failed > 0:
+		return earliest
+	case skipped > 0:
+		return now.Add(deferMissingID)
+	default:
+		return now.Add(transient)
+	}
 }
 
 func (s *server) handleFetchMedia(w http.ResponseWriter, r *http.Request) {
@@ -256,7 +307,7 @@ func (s *server) handleDeleteSubtitle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Resetting the attempt columns is deliberate: a subtitle the user deleted
-	// must never be auto-refetched by the retry sweep.
-	s.db.Exec(`UPDATE files SET has_subtitle=0, subtitle_name='', sub_attempts=0, sub_last_attempt='', sub_last_outcome='' WHERE id=?`, id)
+	// must never be auto-refetched by the retry sweep — override included.
+	s.db.Exec(`UPDATE files SET has_subtitle=0, subtitle_name='', sub_attempts=0, sub_last_attempt='', sub_last_outcome='', sub_retry_at='' WHERE id=?`, id)
 	jsonOK(w, map[string]any{"deleted": baseName(sp)})
 }

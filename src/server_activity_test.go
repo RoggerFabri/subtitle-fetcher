@@ -74,6 +74,37 @@ func TestActivityFallbackAndPicker(t *testing.T) {
 	}
 }
 
+func TestWyzieDownloadQuotaDefersUntilReset(t *testing.T) {
+	s := newTestServer(t)
+	mid := insertTestMedia(t, s, "Film", "movie")
+	video := filepath.Join(t.TempDir(), "Film.mkv")
+	insertTestFile(t, s, mid, video, false)
+	setSetting(s.db, settingProviderOrder, "wyzie")
+	setSetting(s.db, settingWyzieApiKey, "test")
+	reset := time.Now().UTC().Truncate(time.Second).Add(3 * time.Hour)
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/search" {
+			fmt.Fprintf(w, `[{"release":"Film","url":"http://%s/content"}]`, r.Host)
+			return
+		}
+		w.WriteHeader(http.StatusTooManyRequests)
+		fmt.Fprintf(w, `{"message":"Daily request limit reached","reset_at":%d}`, reset.Unix())
+	}))
+	defer upstream.Close()
+	s.wyzieProv = &wyzieProvider{apiKey: "test", hc: upstream.Client(), base: upstream.URL + "/search"}
+	run := newActivityRun("manual")
+	s.fetchSubtitlesForFiles([]apiFile{{ID: onlyFileID(t, s), Path: video}},
+		apiMedia{ID: mid, Name: "Film", Type: "movie", ImdbID: "123"}, run)
+	rows := queueItems(t, s)
+	if len(rows) != 1 || rows[0].Attempts != 0 || rows[0].NextDue == nil || *rows[0].NextDue != reset.Format(time.RFC3339) {
+		t.Fatalf("download quota did not survive the search: %+v", rows)
+	}
+	files := activityGET[activityFile](t, s, "/"+run.id)
+	if len(files) != 1 || len(files[0].Attempts) != 1 || files[0].Attempts[0].Outcome != "quota" {
+		t.Fatalf("download quota absent from activity: %+v", files)
+	}
+}
+
 func TestActivityRetentionAndRestart(t *testing.T) {
 	s := newTestServer(t)
 	if len(activityGET[activitySummary](t, s, "")) != 0 {

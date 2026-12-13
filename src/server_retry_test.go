@@ -90,36 +90,50 @@ func TestRearmFile(t *testing.T) {
 	six := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E29.mkv", false, 6, time.Now().Add(-48*time.Hour))
 	hassub := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E30.mkv", true, 1, time.Now().Add(-48*time.Hour))
 	freshlyFailed := seedQueueFile(t, s, mid, "/media/Peppa Pig S04E31.mkv", false, 8, time.Now())
+	// A never-attempted row must be due without inventing a first attempt.
+	insertTestFile(t, s, mid, "/media/Peppa Pig S04E32.mkv", false)
+	var never int64
+	if err := s.db.QueryRow(`SELECT id FROM files WHERE path=?`, "/media/Peppa Pig S04E32.mkv").Scan(&never); err != nil {
+		t.Fatalf("select never-attempted file: %v", err)
+	}
 
 	rearm := func(id int64) int {
 		w := httptest.NewRecorder()
 		s.routes().ServeHTTP(w, httptest.NewRequest("POST", "/api/files/"+strconv.FormatInt(id, 10)+"/rearm", nil))
 		return w.Code
 	}
+	_, lastBefore, _, _ := fileRow(t, s.db, two)
 	before := time.Now()
 
 	if code := rearm(two); code != http.StatusOK {
 		t.Fatalf("rearm(attempts=2) = %d, want 200", code)
 	}
-	attempts, last, outcome := fileRow(t, s.db, two)
+	attempts, last, outcome, retryAt := fileRow(t, s.db, two)
 	if attempts != 2 || outcome != "" {
-		t.Fatalf("after rearm = (%d, %q), want (2, '')", attempts, outcome)
+		t.Fatalf("after rearm = (%d, %q), want (2, '') — no increment", attempts, outcome)
 	}
-	ts, err := time.Parse(time.RFC3339, last)
-	if err != nil {
-		t.Fatalf("last_attempt %q: %v", last, err)
+	if last != lastBefore {
+		t.Fatalf("rearm invented a last_attempt: %q, want the untouched %q", last, lastBefore)
 	}
-	want := before.Add(-72*time.Hour - time.Minute)
-	if d := ts.Sub(want); d > time.Minute || d < -time.Minute {
-		t.Fatalf("last_attempt = %s, want ~%s (now-72h-1m)", ts, want)
-	}
+	assertRearmedAt(t, retryAt, before)
 
 	if code := rearm(six); code != http.StatusOK {
 		t.Fatalf("rearm(terminal) = %d, want 200", code)
 	}
-	if attempts, _, _ = fileRow(t, s.db, six); attempts != 5 {
-		t.Fatalf("terminal rearm attempts = %d, want 5 (one more chance)", attempts)
+	attempts, _, _, retryAt = fileRow(t, s.db, six)
+	if attempts != 5 {
+		t.Fatalf("terminal rearm attempts = %d, want 5 (one more chance, capped)", attempts)
 	}
+	assertRearmedAt(t, retryAt, before)
+
+	if code := rearm(never); code != http.StatusOK {
+		t.Fatalf("rearm(never-attempted) = %d, want 200", code)
+	}
+	attempts, last, outcome, retryAt = fileRow(t, s.db, never)
+	if attempts != 0 || last != "" || outcome != "" {
+		t.Fatalf("never-attempted rearm = (%d, %q, %q), want (0, '', '')", attempts, last, outcome)
+	}
+	assertRearmedAt(t, retryAt, before)
 
 	if code := rearm(hassub); code != http.StatusConflict {
 		t.Fatalf("rearm(has_subtitle) = %d, want 409", code)
@@ -140,7 +154,78 @@ func TestRearmFile(t *testing.T) {
 	if code := rearm(freshlyFailed); code != http.StatusConflict {
 		t.Fatalf("rearm after subtitle arrives = %d, want 409", code)
 	}
-	if n, _, outcome := fileRow(t, s.db, freshlyFailed); n != 8 || outcome != "error" {
-		t.Fatalf("lost re-arm changed retry state to (%d, %q)", n, outcome)
+	if n, _, outcome, retryAt := fileRow(t, s.db, freshlyFailed); n != 8 || outcome != "error" || retryAt != "" {
+		t.Fatalf("lost re-arm changed retry state to (%d, %q, %q)", n, outcome, retryAt)
+	}
+
+	// The re-armed files show due at the next sweep and never as deferred:
+	// an explicit re-arm clears the outcome, so the deferred flag stays false.
+	queued := map[int64]bool{two: true, six: true, never: true}
+	for _, it := range queueItems(t, s) {
+		if queued[it.ID] && it.Due && !it.Deferred {
+			delete(queued, it.ID)
+		}
+	}
+	if len(queued) != 0 {
+		t.Fatalf("rearmed files missing or not due: %v", queued)
+	}
+}
+
+// assertRearmedAt checks the re-arm scheduled the next check right now via the
+// override — no invented past timestamp, no attempt increment.
+func assertRearmedAt(t *testing.T, retryAt string, before time.Time) {
+	t.Helper()
+	ts, err := time.Parse(time.RFC3339, retryAt)
+	if err != nil {
+		t.Fatalf("sub_retry_at %q: %v", retryAt, err)
+	}
+	if ts.Before(before.Add(-time.Minute)) || ts.After(time.Now().Add(time.Minute)) {
+		t.Fatalf("sub_retry_at = %s, want ~now (scheduled via the override)", ts)
+	}
+}
+
+func TestRetryQueueDeferredAndRearm(t *testing.T) {
+	s := newTestServer(t)
+	mid := insertTestMedia(t, s, "Peppa Pig", "series")
+	now := time.Now()
+	past := now.Add(-time.Hour).UTC().Format(time.RFC3339)
+
+	seed := func(name string, hasSub bool, attempts int, last, outcome, retryAt string) int64 {
+		path := "/media/Peppa Pig/" + name
+		insertTestFile(t, s, mid, path, hasSub)
+		var id int64
+		if err := s.db.QueryRow(`SELECT id FROM files WHERE path=?`, path).Scan(&id); err != nil {
+			t.Fatalf("select %q: %v", name, err)
+		}
+		if _, err := s.db.Exec(`UPDATE files SET sub_attempts=?, sub_last_attempt=?, sub_last_outcome=?, sub_retry_at=? WHERE id=?`,
+			attempts, last, outcome, retryAt, id); err != nil {
+			t.Fatalf("seed %q: %v", name, err)
+		}
+		return id
+	}
+	deferredID := seed("Deferred S01E01.mkv", false, 0, "", "error", past)
+	rearmedID := seed("Rearmed S01E01.mkv", false, 2, now.Add(-48*time.Hour).UTC().Format(time.RFC3339), "", past)
+	freshID := seed("Fresh S01E01.mkv", false, 1, now.Add(-time.Hour).UTC().Format(time.RFC3339), "error", "")
+
+	items := queueItems(t, s)
+	if len(items) != 3 {
+		t.Fatalf("items = %d, want 3 (deferred at 0 attempts + re-armed + fresh)", len(items))
+	}
+	byID := map[int64]retryQueueItem{}
+	for _, it := range items {
+		byID[it.ID] = it
+	}
+
+	d := byID[deferredID]
+	if !d.Deferred || !d.Due || d.Attempts != 0 || d.NextDue == nil || *d.NextDue != past {
+		t.Fatalf("deferred item = %+v, want deferred+due at %q with 0 attempts", d, past)
+	}
+	r := byID[rearmedID]
+	if r.Deferred || !r.Due || r.Outcome != "" || r.NextDue == nil || *r.NextDue != past {
+		t.Fatalf("re-armed item = %+v, want due via the override (not the 24h backoff), not deferred, outcome cleared", r)
+	}
+	f := byID[freshID]
+	if f.Deferred || f.Due || f.NextDue == nil || *f.NextDue != now.Add(-time.Hour).Add(24*time.Hour).UTC().Format(time.RFC3339) {
+		t.Fatalf("fresh item = %+v, want backoff schedule, not due, not deferred", f)
 	}
 }

@@ -30,7 +30,8 @@ Starts an HTTP server at `http://localhost:8080`. The UI works on desktop and ph
 
 - **Library** (home): every movie and series with its subtitle coverage, search (`/` focuses it), and filters for type, coverage, IMDb id, NFO and new arrivals. A view switcher lists titles as **Rows**, **Banners**, **Posters** or **Overview** — one choice shared with the Missing screen, kept across reloads.
 - **Missing**: use **Fetch** to search for all missing subtitles, two titles at a time. It stops after five consecutive titles without a download. The movies/series filter changes the list, not what Fetch searches. A fresh install shows a two-step setup: add a provider, scan the library.
-  - **Automatic retries** lists previously unsuccessful searches by title and season. Files that haven't been tried yet can be missing without appearing here. Select a file to see its last result and schedule, or queue it for the next automatic check. After six attempts, retries stop. You can queue all stopped files together. Queueing doesn't start an immediate download.
+  - **Automatic retries** lists unsuccessful searches by title and season. Select a file to see its last result and schedule. A completed search with no match counts toward the six-attempt limit. Provider outages and quota limits don’t count. The next automatic scan after the retry time picks the file up again. Existing attempt counts are preserved on upgrade.
+  - **Queue for next check** schedules a file without spending an attempt or starting a download. You can also give all stopped files one more try together.
 - **Activity** in the top bar shows the last 30 days of subtitle checks across the library, including successful downloads. Filter by result, open a run, then choose a file to see which providers were tried. Open **Activity** on a title to see just that movie or series. History starts with the first check after installation or upgrade, not with existing retry entries.
 - **Settings**: providers (order, keys, connection test), library tools (scan, auto-scan schedule, parallel downloads, TMDB key, find IMDb ids, download details), backup (export/import), and appearance.
 
@@ -96,7 +97,7 @@ Providers are tried in configured priority order; the first to return a result w
 | Provider | Auth required | Notes |
 | --- | --- | --- |
 | [OpenSubtitles](https://www.opensubtitles.com) | Username + password + API key | Largest index; VIP account removes download limits |
-| [SubDL](https://subdl.com) | API key | No download quota |
+| [SubDL](https://subdl.com) | API key | Daily limits and temporary rate limits are handled separately |
 | [Wyzie](https://sub.wyzie.io) | API key | IMDB ID required |
 
 Provider credentials, order, and enable/disable toggles are configured from the Settings tab in the web UI and stored in the database.

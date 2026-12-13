@@ -107,6 +107,7 @@ func openDB(_ string) (*sql.DB, error) {
 	db.Exec(`ALTER TABLE files ADD COLUMN sub_attempts INTEGER NOT NULL DEFAULT 0`)
 	db.Exec(`ALTER TABLE files ADD COLUMN sub_last_attempt TEXT NOT NULL DEFAULT ''`)
 	db.Exec(`ALTER TABLE files ADD COLUMN sub_last_outcome TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE files ADD COLUMN sub_retry_at TEXT NOT NULL DEFAULT ''`)
 
 	// Seed the "seen everything up to here" pointer once. On an existing DB this
 	// runs after the ALTERs above, so all pre-existing rows have added_at='' and
@@ -229,6 +230,7 @@ func upsertFile(db dbExecer, mediaID int64, path string, season, episode *int, h
 			season        = excluded.season,
 			episode       = excluded.episode,
 			has_subtitle  = excluded.has_subtitle,
+			sub_retry_at  = CASE WHEN excluded.has_subtitle=1 THEN '' ELSE files.sub_retry_at END,
 			subtitle_name = excluded.subtitle_name,
 			last_seen     = excluded.last_seen`,
 		// added_at is set only on first insert so it marks when the file (episode)
