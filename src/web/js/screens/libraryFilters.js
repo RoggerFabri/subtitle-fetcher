@@ -68,16 +68,29 @@ export function loadFilters(storage, scope = 'library') {
   return filters;
 }
 
-export function saveFilters(storage, filters, scope = 'library') {
+function writeStored(storage, key, value) {
+  try {
+    storage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function saveFilters(storage, filters, scope = 'library', typeChanged = false) {
   const missing = scope === 'missing';
   const { type, ...preferences } = filters;
   preferences.subs = subtitleFilter(preferences.subs, missing);
-  try {
-    storage.setItem(missing ? MISSING_FILTERS_KEY : LIBRARY_FILTERS_KEY, JSON.stringify(preferences));
-    storage.setItem(TYPE_KEY, pick(type, TYPES, 'all'));
-  } catch {
-    // The toolbar still uses its live filters when storage is unavailable.
+
+  // Scope-only edits may come from a tab with an out-of-date type.
+  const wroteType = typeChanged && writeStored(storage, TYPE_KEY, pick(type, TYPES, 'all'));
+  if (!missing && !wroteType && !TYPES.includes(readStored(storage, TYPE_KEY))) {
+    // Retain the old choice until a shared value has actually been persisted.
+    const legacyType = readPreferences(storage, LIBRARY_FILTERS_KEY)?.type;
+    if (TYPES.includes(legacyType)) preferences.type = legacyType;
   }
+
+  writeStored(storage, missing ? MISSING_FILTERS_KEY : LIBRARY_FILTERS_KEY, JSON.stringify(preferences));
 }
 
 const isNew = (m) => Boolean(m.is_new) || (m.new_episodes || 0) > 0;

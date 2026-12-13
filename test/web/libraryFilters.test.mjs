@@ -165,15 +165,26 @@ test('each screen restores its own query, sort and advanced filters', () => {
 
 test('both screens restore the last selected type after a switch or reload', () => {
   const store = memStorage();
-  saveFilters(store, { ...loadFilters(store), type: 'movie' });
+  saveFilters(store, { ...loadFilters(store), type: 'movie' }, 'library', true);
   assert.equal(loadFilters(store, 'missing').type, 'movie');
 
-  saveFilters(store, { ...loadFilters(store, 'missing'), type: 'series' }, 'missing');
+  saveFilters(store, { ...loadFilters(store, 'missing'), type: 'series' }, 'missing', true);
   assert.equal(loadFilters(store).type, 'series');
   assert.equal(loadFilters(store, 'missing').type, 'series');
 
-  saveFilters(store, defaultFilters());
+  saveFilters(store, defaultFilters(), 'library', true);
   assert.equal(loadFilters(store, 'missing').type, 'all');
+});
+
+test('searching in an already-open screen does not overwrite the shared type', () => {
+  const store = memStorage();
+  const staleMissing = loadFilters(store, 'missing');
+  saveFilters(store, { ...loadFilters(store), type: 'movie' }, 'library', true);
+  saveFilters(store, { ...staleMissing, q: 'alpha' }, 'missing');
+
+  const reloaded = loadFilters(store, 'missing');
+  assert.equal(reloaded.type, 'movie');
+  assert.equal(reloaded.q, 'alpha');
 });
 
 test('the old Library choice takes precedence over the old Missing type', () => {
@@ -184,6 +195,30 @@ test('the old Library choice takes precedence over the old Missing type', () => 
 
   const allStore = memStorage({ [KEY]: '{"type":"all"}', 'sf.missing.type': 'movies' });
   assert.equal(loadFilters(allStore, 'missing').type, 'all');
+});
+
+test('saving Library preferences retains the legacy type until it changes explicitly', () => {
+  const store = memStorage({ [KEY]: '{"type":"series"}', 'sf.missing.type': 'movies' });
+  saveFilters(store, { ...loadFilters(store), q: 'alpha' });
+
+  assert.equal(loadFilters(store).q, 'alpha');
+  assert.equal(loadFilters(store, 'missing').type, 'series');
+});
+
+test('a failed shared-type write does not lose the old type when Library preferences are saved', () => {
+  const store = memStorage({ [KEY]: '{"q":"old","type":"series"}', 'sf.missing.type': 'movies' });
+  const put = store.setItem;
+  store.setItem = (key, value) => {
+    if (store.getItem(key) === null) throw new DOMException('No space for another key', 'QuotaExceededError');
+    put(key, value);
+  };
+
+  saveFilters(store, { ...loadFilters(store), q: 'new', type: 'all' }, 'library', true);
+
+  const reloaded = loadFilters(store);
+  assert.equal(reloaded.q, 'new');
+  assert.equal(reloaded.type, 'series');
+  assert.equal(loadFilters(store, 'missing').type, 'series');
 });
 
 test('the old Missing Movies choice is shared when no valid Library choice exists', () => {
@@ -231,7 +266,7 @@ test('Missing eligibility is intersected with text, type and advanced filters', 
 
 test('corrupt screen preferences do not discard the shared type', () => {
   const store = memStorage({ 'sf.missing.filters': '{not json' });
-  saveFilters(store, { ...loadFilters(store), type: 'movie' });
+  saveFilters(store, { ...loadFilters(store), type: 'movie' }, 'library', true);
   const filters = loadFilters(store, 'missing');
   assert.equal(filters.type, 'movie');
   assert.deepEqual(ids(applyFilters(sampleMedia(), filters, 'missing')), [3]);
@@ -242,7 +277,7 @@ test('blocked storage does not prevent filtering', () => {
   const storage = { getItem: blocked, setItem: blocked };
   const filters = loadFilters(storage, 'missing');
   filters.type = 'movie';
-  saveFilters(storage, filters, 'missing');
+  saveFilters(storage, filters, 'missing', true);
 
   assert.deepEqual(ids(applyFilters(sampleMedia(), filters, 'missing')), [3]);
 });

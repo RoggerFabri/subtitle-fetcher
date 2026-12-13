@@ -1,4 +1,5 @@
 import { state } from '../state.js';
+import { on } from '../events.js';
 import { fmt, plural } from '../utils.js';
 import { icon } from '../icons.js';
 import {
@@ -118,13 +119,13 @@ export function mountTitleToolbar(host, scope, onChange) {
     onChange();
   }
 
-  function save() {
-    saveFilters(storage, filters, scope);
+  function save(typeChanged = false) {
+    saveFilters(storage, filters, scope, typeChanged);
   }
 
-  function updateAdvancedFilters() {
+  function updateAdvancedFilters(typeChanged) {
     syncChips();
-    save();
+    save(typeChanged);
     notify();
   }
 
@@ -172,7 +173,7 @@ export function mountTitleToolbar(host, scope, onChange) {
     if (type && type !== filters.type) {
       filters.type = type;
       syncType();
-      save();
+      save(true);
       notify();
     } else if (filterKey) {
       filters[filterKey] = defaults[filterKey];
@@ -202,6 +203,10 @@ export function mountTitleToolbar(host, scope, onChange) {
     }
   }, options);
 
+  const offData = on('data', () => {
+    if (dialog.open) updateSheetCount();
+  });
+
   // Bind to the control itself; removing the toolbar removes the delegated listeners.
   bindViewSwitcher(host.querySelector('.view-switcher'), notify);
   syncSearch();
@@ -213,7 +218,7 @@ export function mountTitleToolbar(host, scope, onChange) {
       filters = { ...defaults };
       syncSearch();
       syncType();
-      updateAdvancedFilters();
+      updateAdvancedFilters(true);
       filterButton.focus();
     },
     showNew() {
@@ -223,6 +228,7 @@ export function mountTitleToolbar(host, scope, onChange) {
     },
     destroy() {
       clearTimeout(searchTimer);
+      offData();
       listeners.abort();
       closeDialog(dialog);
       dialog.replaceChildren();

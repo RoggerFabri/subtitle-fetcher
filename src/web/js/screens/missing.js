@@ -27,6 +27,7 @@ import { overviewHTML, hydrateOverview } from './views/overview.js';
 let root = null;
 let offs = [];
 let toolbar = null;
+let hasMissing = false;
 let queue = null;      // the running fetch-all queue, if any
 let running = false;
 let pending = false;   // a fetch-all is at the confirm/quota stage
@@ -219,12 +220,12 @@ export function mount(el) {
 
 export function update() {
   if (!root) return;
-  const seq = grid.begin();
-  const steps = state.loaded && setupSteps(state.health, state.media);
-  if (!steps.done) {
+  const steps = state.loaded ? setupSteps(state.health, state.media) : null;
+  if (!steps?.done) {
+    grid.stop();
     toolbar?.destroy();
     toolbar = null;
-    root.innerHTML = state.loaded
+    root.innerHTML = steps
       ? setupList(steps) + retryEntry()
       : '<p class="lead">Loading…</p>';
     applyBusy(root);
@@ -234,15 +235,22 @@ export function update() {
     root.innerHTML = `<div data-missing-head></div>
       <div data-toolbar></div>
       <div data-missing-list></div>`;
-    toolbar = mountTitleToolbar(root.querySelector('[data-toolbar]'), 'missing', update);
+    toolbar = mountTitleToolbar(root.querySelector('[data-toolbar]'), 'missing', renderResults);
   }
   const { missingFiles } = summarize(state.media);
+  hasMissing = missingFiles > 0;
   root.querySelector('[data-missing-head]').innerHTML = missingHeader(missingFiles);
-  const items = missingFiles ? toolbar.visible() : [];
+  renderResults();
+}
+
+// A delayed search must not replace the header after focus has moved to it.
+function renderResults() {
+  const seq = grid.begin();
+  const items = hasMissing ? toolbar.visible() : [];
   const list = root.querySelector('[data-missing-list]');
   list.innerHTML = items.length
     ? listView(items, running ? marksFor(queueIds, progress.doneIds, progress.activeIds) : NO_MARKS)
-    : missingFiles ? `<div class="title-results-empty">
+    : hasMissing ? `<div class="title-results-empty">
         <p>No titles match these filters.</p>
         <button type="button" class="button" data-action="missing.reset-filters">Reset filters</button>
       </div>` : '';
