@@ -47,7 +47,10 @@ Incomplete series show a single coverage bar in Library and Missing. Open a seri
 
 Tap artwork to open it fullscreen. Swipe to change images, hover for arrows, or use the left and right arrow keys in fullscreen. Sets of two to five images have tappable dots. For larger sets, tap the counter to jump to an image from the thumbnail grid. Escape closes the grid or viewer.
 
-Themes: Cinema, Ink and Black (dark), Daylight and High contrast (light), or Match my device. The choice is stored per browser.
+In **Settings → Appearance**, choose a theme for this browser:
+- **Dark:** Cinema, Ink, Black, Ocean, Moss, Velvet, Midnight or Aurora.
+- **Light:** Daylight, Sepia, Glacier, Sakura, Sage or High contrast.
+- **Match my device:** switch between Cinema and Daylight with your system.
 
 State is persisted in `data/subtitles.db` (SQLite) relative to the binary. Override the directory with the `DB_PATH` environment variable.
 

@@ -176,7 +176,9 @@
   gap: var(--s-3);
 }
 .screen-settings .theme-card {
+  container-type: inline-size;
   display: grid;
+  align-content: start;
   gap: var(--s-2);
   padding: var(--s-3);
   border: 1px solid var(--aisle);
@@ -190,6 +192,14 @@
 .screen-settings .theme-card-label { font-weight: 600; }
 .screen-settings .theme-card-kind { margin-left: auto; color: var(--dim); font-size: var(--fs-14); }
 .screen-settings .theme-card-note { color: var(--dim); font-size: var(--fs-14); }
+@container (max-width: 220px) {
+  .screen-settings .theme-card-head {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+  }
+  .screen-settings .theme-card-kind { grid-column: 2; margin-left: 0; }
+}
 .screen-settings .theme-swatch {
   display: grid;
   gap: var(--s-1);
@@ -240,6 +250,8 @@
   .screen-settings .set-segments button {
     flex: 1;
     min-height: var(--tap);
+    padding-inline: var(--s-1);
+    font-size: var(--fs-14);
   }
   .screen-settings .set-provider-head { flex-wrap: wrap; }
   .screen-settings .set-provider-fields { grid-template-columns: 1fr; }

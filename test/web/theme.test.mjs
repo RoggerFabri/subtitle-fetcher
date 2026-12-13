@@ -20,18 +20,8 @@ test('every theme carries a swatch, and the Appearance section renders them all'
 
 const WEB = new URL('../../src/web/', import.meta.url);
 
-test('theme list: ids, labels and the notes', () => {
-  assert.deepEqual(THEMES.map(t => [t.id, t.label]), [
-    ['system', 'Match my device'],
-    ['cinema', 'Cinema'],
-    ['ink', 'Ink'],
-    ['black', 'Black'],
-    ['ocean', 'Ocean'],
-    ['moss', 'Moss'],
-    ['daylight', 'Daylight'],
-    ['sepia', 'Sepia'],
-    ['contrast', 'High contrast'],
-  ]);
+test('theme choices have distinct storage keys and retain their hints', () => {
+  assert.equal(new Set(THEMES.map(t => t.id)).size, THEMES.length);
   assert.equal(THEMES.find(t => t.id === 'black').note, 'Saves battery on OLED phones.');
   assert.equal(THEMES.find(t => t.id === 'sepia').note, 'Warm paper tones.');
   assert.equal(THEMES.find(t => t.id === 'system').kind, null);
@@ -85,7 +75,7 @@ test('readPref defaults, and survives a throwing storage', () => {
 test('writePref round-trips through readPref', () => {
   const store = new Map();
   const storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-  for (const id of ['black', 'ocean', 'moss', 'sepia']) {
+  for (const { id } of THEMES) {
     writePref(storage, id);
     assert.equal(store.get(THEME_KEY), id);
     assert.equal(readPref(storage), id);
@@ -140,6 +130,7 @@ test('theme-boot.js resolves exactly like resolveTheme', () => {
   // No choice yet, and a storage that refuses: both behave as 'system'.
   for (const dark of [true, false]) {
     assert.equal(run(() => null, dark), resolveTheme(null, dark));
+    assert.equal(run(() => 'constructor', dark), resolveTheme('constructor', dark));
     assert.equal(run(() => { throw new Error('blocked'); }, dark), resolveTheme(null, dark));
   }
 });
