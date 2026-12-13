@@ -21,10 +21,10 @@ test('names from the filesystem are escaped', () => {
 });
 
 test('coverage sentences', () => {
-  assert.equal(coverageSentence({ ...base }), 'No subtitle');
+  assert.equal(coverageSentence({ ...base }), 'No subtitles');
   assert.equal(coverageSentence({ ...base, subtitles_count: 1, status: 'complete' }), 'Has subtitles');
   assert.equal(coverageSentence({ ...base, type: 'series', total_count: 40, subtitles_count: 28, status: 'partial' }), '12 of 40 episodes missing');
-  assert.equal(coverageSentence({ ...base, type: 'series', total_count: 40, subtitles_count: 40, status: 'complete' }), 'All 40 episodes have subtitles');
+  assert.equal(coverageSentence({ ...base, type: 'series', total_count: 40, subtitles_count: 40, status: 'complete' }), 'All subtitles available');
   assert.equal(coverageSentence({ ...base, type: 'series', total_count: 1, subtitles_count: 0, status: 'missing' }), '1 of 1 episode missing');
 });
 
@@ -83,12 +83,22 @@ test('title view: series keep the episode block below the card, no File row', ()
     { ...viewFile, id: 4, season: 1, episode: 2 },
   ];
   const html = viewHTML(series, files, new Set());
-  assert.match(html, /<h3>Episodes<\/h3>/);
+  assert.match(html, /<h3[^>]*>Episodes<\/h3>/);
+  assert.match(html, /0 of 2 subtitled/);
+  assert.match(html, /data-action="title.missing"[^>]*>2 missing/);
   assert.ok(html.indexOf('class="tv-rows"') < html.indexOf('Episodes'), 'the card comes first');
   assert.ok(!html.includes('>File</span>'), 'series files live in the season rows, not the card');
   assertHeaderFetch(html);
   assert.match(html, /data-action="fetch-season"/);
   assert.match(html, /data-action="fetch-file"/);
+});
+
+test('complete series still show episodes without offering missing jumps or a bar', () => {
+  const done = { ...base, type: 'series', subtitles_count: 1, status: 'complete' };
+  const html = viewHTML(done, [{ ...viewFile, season: 1, has_subtitle: true }], new Set());
+  assert.match(html, /All subtitles available/);
+  assert.match(html, /Season 1/);
+  assert.doesNotMatch(html, /caption-strip|title\.missing|fetch-title|title\.season/);
 });
 
 const art = Array.from({ length: 126 }, (_, i) => ({ name: `Season 1/${i}.jpg`, label: `Still ${i}` }));

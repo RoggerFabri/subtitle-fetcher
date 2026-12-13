@@ -11,9 +11,9 @@ import { applyBusy } from '../fetching.js';
 import { closeTitle } from '../router.js';
 import { registerActions } from '../actions.js';
 import { openDialog, closeDialog, confirmDialog } from '../components/dialog.js';
-import { captionStrip, fileStrip } from '../components/captionStrip.js';
-import { coverageSentence } from '../components/titleRow.js';
-import { esc, toast, setBusy, middleTruncate } from '../utils.js';
+import { captionStrip, seasonStrip } from '../components/captionStrip.js';
+import { coverageLabel } from '../components/titleRow.js';
+import { esc, fmt, toast, setBusy, middleTruncate } from '../utils.js';
 import { icon } from '../icons.js';
 import { apiGetNfo, apiGetArtList, apiBackfillNfo, apiDeleteSubtitle } from '../api.js';
 import { groupBySeason, freshFileIds, subtitleSnapshot, filesToShow } from './titleData.js';
@@ -25,6 +25,7 @@ import { openImdbPicker } from '../dialogs/imdb.js';
 import { openPreview } from '../dialogs/preview.js';
 
 const WIDE = window.matchMedia('(min-width: 1024px)');
+const PHONE = window.matchMedia('(max-width: 719px)');
 
 let openId = null;
 let mode = 'panel';          // 'panel' (wide) or 'sheet' (dialog), fixed at open
@@ -35,6 +36,8 @@ let loadingFiles = false;    // a loadFiles started from onData is in flight
 let rawOpen = false;         // "Show NFO file" left open
 let openSeasons = new Set(); // season <details> keys left open
 let seasonsSeeded = false;
+let missingOnly = false;
+let trackObserver;
 let nfo = { status: 'idle', data: null, error: '' };  // idle | loading | ready | error
 // Folder art fallback: /api/media/{id}/art?list=1 lists the folder's images
 // with or without an NFO, so a title whose tvshow.nfo is missing (or whose NFO
@@ -55,9 +58,9 @@ function hostEl() {
   return mode === 'panel' ? document.getElementById('title-panel') : document.getElementById('title-sheet');
 }
 
-// The element that actually scrolls: the panel itself, or the view inside the sheet.
+// On phones the dialog scrolls directly; tablets scroll its inner view.
 function scrollHost(el) {
-  return mode === 'panel' ? el : el.querySelector('.title-view');
+  return mode === 'panel' || PHONE.matches ? el : el.querySelector('.title-view');
 }
 
 // Desktop panel is not a dialog, so Esc needs a handler of its own. Overlays
@@ -68,7 +71,7 @@ function onEsc(event) {
   closeTitle();
 }
 
-// Files that gained a subtitle since the previous render animate in the strip,
+// Seasons that gained a subtitle since the previous render animate in the strip,
 // but only when an action of ours (state.justFilled) caused it.
 function freshIds(files) {
   const fresh = state.justFilled.has(openId) ? freshFileIds(prevSubs, files) : new Set();
@@ -77,13 +80,22 @@ function freshIds(files) {
   return fresh;
 }
 
-function headHTML(m, isSeries, files, fresh) {
+function headHTML(m, isSeries, groups, fresh) {
   const meta = [`<span>${isSeries ? 'Series' : 'Movie'}</span>`];
   if (isSeries && m.year) meta.push(`<span>${esc(String(m.year))}</span>`);
   if (isSeries && m.air_status) meta.push(`<span>${esc(m.air_status)}</span>`);
-  const strip = files
-    ? fileStrip(files, { fresh })
-    : captionStrip({ total: m.total_count || 0, withSubs: m.subtitles_count || 0 });
+  const strip = captionStrip(m);
+  const count = m.subtitles_count || 0;
+  const coverage = strip ? `
+    <div class="tv-coverage num">
+      <span>${fmt(count)} of ${fmt(m.total_count)} subtitled</span>
+      <button type="button" data-action="title.missing" aria-controls="episodes"${groups?.length ? '' : ' disabled'}>${fmt(m.total_count - count)} missing${icon('chevron')}</button>
+    </div>
+    <div class="tv-track">
+      ${strip}
+      ${groups?.length ? `<div class="season-strip">${seasonStrip(groups, fresh)}</div>` : ''}
+    </div>` : '';
+  if (!strip) meta.push(`<span>${coverageLabel(m)}</span>`);
   const fetch = m.status === 'complete' ? ''
     : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
   return `<header class="tv-head">
@@ -93,8 +105,7 @@ function headHTML(m, isSeries, files, fresh) {
   </header>
   <div class="tv-status">
     <p class="tv-meta">${meta.join('')}</p>
-    <p class="tv-coverage">${esc(coverageSentence(m))}</p>
-    <div class="tv-strip">${strip}</div>
+    ${coverage}
   </div>`;
 }
 
@@ -163,10 +174,11 @@ function rowsCardHTML(m, files, resp) {
 
 export function viewHTML(m, files, fresh) {
   const isSeries = m.type === 'series';
-  const groups = files ? groupBySeason(files) : null;
-  if (groups && isSeries && !seasonsSeeded) {
+  const groups = isSeries && files ? groupBySeason(files) : null;
+  if (m.status === 'complete') missingOnly = false;
+  if (groups && !seasonsSeeded) {
     seasonsSeeded = true;
-    for (const g of groups) if (g.files.some(f => !f.has_subtitle)) openSeasons.add(g.key);
+    for (const g of groups) if (g.withSubs < g.files.length) openSeasons.add(g.key);
   }
   // nfo.data is the API response ({ data, art, raw }); "ready" gates the art
   // overlay, the parsed bits and the plot row.
@@ -176,10 +188,10 @@ export function viewHTML(m, files, fresh) {
     ? artHTML(m.id, art, artIndex)
     : folderArt.status === 'loading' ? '<div class="tv-art-loading" aria-hidden="true"></div>' : '';
   return `<div class="title-view">
-    ${headHTML(m, isSeries, files, fresh)}
+    ${headHTML(m, isSeries, groups, fresh)}
     ${artSlot}
     ${rowsCardHTML(m, files, resp)}
-    ${isSeries ? episodesHTML(m, groups, openSeasons) : ''}
+    ${isSeries ? episodesHTML(m, groups, openSeasons, missingOnly) : ''}
   </div>`;
 }
 
@@ -192,6 +204,16 @@ function currentArt(resp) {
 
 // innerHTML can't carry behaviour: season toggles and broken art need listeners.
 function wire(el) {
+  const strip = el.querySelector('.season-strip');
+  if (strip) {
+    const track = strip.parentElement;
+    // Keep a single row of usable targets or show the aggregate instead.
+    const minWidth = strip.childElementCount * 32;
+    trackObserver = new ResizeObserver(([entry]) => {
+      track.classList.toggle('has-room', entry.contentRect.width >= minWidth);
+    });
+    trackObserver.observe(track);
+  }
   for (const d of el.querySelectorAll('details[data-season-key]')) {
     d.addEventListener('toggle', () => {
       const k = d.dataset.seasonKey;
@@ -251,6 +273,7 @@ function render() {
   const files = filesToShow(state.filesById.get(openId), lastFiles);
   let fresh = new Set();
   if (m && files) { fresh = freshIds(files); lastFiles = files; }
+  trackObserver?.disconnect();
   el.innerHTML = m ? viewHTML(m, files, fresh) : '<div class="title-view"><p class="text-dim">Loading…</p></div>';
   const sh = scrollHost(el);
   if (sh) sh.scrollTop = top;
@@ -323,6 +346,31 @@ function onFiles(mediaId) {
 
 function onBusy() {
   if (openId !== null) applyBusy(hostEl());
+}
+
+function jumpToEpisodes(onlyMissing, seasonKey) {
+  const host = hostEl();
+  const section = host.querySelector('#episodes');
+  missingOnly = onlyMissing;
+  section.classList.toggle('missing-only', missingOnly);
+  let target = section.querySelector('h3');
+  if (seasonKey) {
+    const season = section.querySelector(`[data-season-key="${seasonKey}"]`);
+    season.open = true;
+    openSeasons.add(seasonKey);
+    target = season.querySelector('summary');
+  } else if (missingOnly) {
+    for (const season of section.querySelectorAll('.tv-season:not(.is-complete)')) {
+      season.open = true;
+      openSeasons.add(season.dataset.seasonKey);
+    }
+  }
+  target.focus({ preventScroll: true });
+  // The Show all button is taller than the heading on phones. Reveal the
+  // whole row below the pinned title, not just the focused text.
+  const row = seasonKey ? target : section.querySelector('.tv-episode-head');
+  const header = host.querySelector('.tv-head');
+  scrollHost(host).scrollTop += row.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 8;
 }
 
 function openViewer() {
@@ -442,6 +490,7 @@ export function openTitle(id) {
     rawOpen = false;
     openSeasons = new Set();
     seasonsSeeded = false;
+    missingOnly = false;
     artIndex = 0;
     nfo = { status: 'idle', data: null, error: '' };
     folderArt = { status: 'idle', items: [] };
@@ -483,6 +532,9 @@ export function closeTitleView() {
   rawOpen = false;
   openSeasons = new Set();
   seasonsSeeded = false;
+  missingOnly = false;
+  trackObserver?.disconnect();
+  trackObserver = null;
   nfo = { status: 'idle', data: null, error: '' };
   folderArt = { status: 'idle', items: [] };
   artIndex = 0;
@@ -501,6 +553,9 @@ export function isTitleOpen() {
 
 registerActions({
   'title.close': () => closeTitle(),
+  'title.season': (el) => jumpToEpisodes(false, el.dataset.season),
+  'title.missing': () => jumpToEpisodes(true),
+  'title.show-all': () => jumpToEpisodes(false),
   'title.choose': (el) => openPicker(Number(el.dataset.file), Number(el.dataset.id)),
   'title.preview': (el) => openPreview(Number(el.dataset.file), el.dataset.name || ''),
   'title.delete': (el) => deleteSubtitle(el),

@@ -1,38 +1,22 @@
-// The caption strip: one short bar per file, filled when the file has a
-// subtitle. List rows only know counts, so they get an aggregate strip; the
-// Title view knows every file and draws them in order.
-
-export function aggregateSegments(total, withSubs, max = 40) {
-  if (!total) return [];
-  const length = Math.min(total, max);
-  let filled = Math.round((withSubs / total) * length);
-  if (withSubs > 0) filled = Math.max(filled, 1);
-  if (withSubs < total) filled = Math.min(filled, length - 1);
-  return Array.from({ length }, (_, i) => i < filled);
-}
+import { fmt } from '../utils.js';
 
 function label(withSubs, total) {
-  return `${withSubs.toLocaleString('en')} of ${total.toLocaleString('en')} with subtitles`;
+  return `${fmt(withSubs)} of ${fmt(total)} with subtitles`;
 }
 
-// freshIndex ≥ 0 animates the segment, staggered by its position among fresh ones.
-function seg(on, freshIndex = -1) {
-  const fresh = freshIndex >= 0;
-  const cls = `cs-seg ${on ? 'is-on' : 'is-off'}${fresh ? ' is-fresh' : ''}`;
-  return `<i class="${cls}"${fresh ? ` style="--i:${freshIndex}"` : ''}></i>`;
+// Lists and narrow title views use one track. No track for binary states.
+export function captionStrip(m) {
+  const total = m.total_count;
+  const count = m.subtitles_count || 0;
+  if (m.type !== 'series' || !total || count >= total) return '';
+  return `<span class="caption-strip" role="img" aria-label="${label(count, total)}" style="--coverage:${100 * count / total}%"></span>`;
 }
 
-export function captionStrip({ total, withSubs }) {
-  const segs = aggregateSegments(total, withSubs).map(on => seg(on)).join('');
-  return `<span class="caption-strip" role="img" aria-label="${label(withSubs, total)}">${segs}</span>`;
-}
-
-export function fileStrip(files, { fresh = new Set() } = {}) {
-  const withSubs = files.filter(f => f.has_subtitle).length;
-  let freshIndex = 0;
-  const segs = files.map(f => {
-    if (!f.has_subtitle || !fresh.has(f.id)) return seg(f.has_subtitle);
-    return seg(true, freshIndex++);
+// Each button has equal tap space; its fill represents just that season.
+export function seasonStrip(groups, fresh) {
+  return groups.map(g => {
+    const text = `${g.label}: ${label(g.withSubs, g.files.length)}`;
+    const gained = fresh.size && g.files.some(f => fresh.has(f.id));
+    return `<button type="button" class="season-jump${gained ? ' is-fresh' : ''}" data-action="title.season" data-season="${g.key}" title="${text}" aria-label="${text}" style="--coverage:${100 * g.withSubs / g.files.length}%"></button>`;
   }).join('');
-  return `<span class="caption-strip caption-strip--files" role="img" aria-label="${label(withSubs, files.length)}">${segs}</span>`;
 }

@@ -26,7 +26,8 @@ test('bannersHTML renders one banner card per item, each linking to its title', 
 test('bannersHTML puts the name and coverage meta under each banner', () => {
   const html = bannersHTML([MOVIE, SERIES]);
   assert.match(html, /view-card-name[^>]*>Neon Causeway/);
-  assert.match(html, /view-card-meta[^>]*>Movie · 2021 · No subtitle/);
+  assert.match(html, /view-card-meta[^>]*>Movie · 2021 · No subtitles/);
+  assert.match(html, /aria-label="5 of 8 with subtitles"/);
   assert.match(html, /view-card-meta[^>]*>Series · 2019 · 3 of 8 episodes missing/);
 });
 

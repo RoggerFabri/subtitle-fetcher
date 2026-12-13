@@ -26,7 +26,8 @@ test('postersHTML renders one card per item, each linking to its title', () => {
 test('postersHTML puts the name and coverage meta under each card', () => {
   const html = postersHTML([MOVIE, SERIES]);
   assert.match(html, /view-card-name[^>]*>Cold Case Garden</);
-  assert.match(html, /view-card-meta[^>]*>Movie · 2021 · No subtitle</);
+  assert.match(html, /view-card-meta[^>]*>Movie · 2021 · No subtitles</);
+  assert.match(html, /aria-label="5 of 8 with subtitles"/);
   assert.match(html, /view-card-meta[^>]*>Series · 2019 · 3 of 8 episodes missing</);
 });
 

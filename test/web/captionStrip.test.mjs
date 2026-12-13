@@ -1,42 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregateSegments, captionStrip, fileStrip } from '../../src/web/js/components/captionStrip.js';
+import { captionStrip, seasonStrip } from '../../src/web/js/components/captionStrip.js';
+import { groupBySeason } from '../../src/web/js/screens/titleData.js';
 
-const count = (a) => a.filter(Boolean).length;
+const series = { type: 'series', total_count: 100, subtitles_count: 99 };
 
-test('one segment per file up to the cap, filled first', () => {
-  const s = aggregateSegments(40, 28);
-  assert.equal(s.length, 40);
-  assert.equal(count(s), 28);
-  assert.deepEqual(s.slice(0, 28), Array(28).fill(true));
+test('aggregate coverage keeps the last missing episode visible in the count', () => {
+  const html = captionStrip(series);
+  assert.match(html, /aria-label="99 of 100 with subtitles"/);
+  assert.match(html, /--coverage:99%/);
+  assert.match(captionStrip({ ...series, subtitles_count: 0 }), /--coverage:0%/);
 });
 
-test('a single subtitle still shows one filled segment', () => {
-  const s = aggregateSegments(100, 1);
-  assert.equal(s.length, 40);
-  assert.equal(count(s), 1);
+test('movies, empty libraries and completed titles have no track', () => {
+  assert.equal(captionStrip({ ...series, type: 'movie' }), '');
+  assert.equal(captionStrip({ ...series, total_count: 0, subtitles_count: 0 }), '');
+  assert.equal(captionStrip({ ...series, subtitles_count: 100 }), '');
 });
 
-test('one missing file still shows one empty segment', () => {
-  const s = aggregateSegments(100, 99);
-  assert.equal(s.length, 40);
-  assert.equal(count(s), 39);
-});
-
-test('small and empty totals', () => {
-  assert.deepEqual(aggregateSegments(3, 0), [false, false, false]);
-  assert.deepEqual(aggregateSegments(0, 0), []);
-  assert.deepEqual(aggregateSegments(1, 1), [true]);
-});
-
-test('captionStrip exposes the exact count to assistive tech', () => {
-  const html = captionStrip({ total: 40, withSubs: 28 });
-  assert.match(html, /aria-label="28 of 40 with subtitles"/);
-  assert.equal((html.match(/cs-seg is-on/g) || []).length, 28);
-});
-
-test('fileStrip marks fresh files', () => {
-  const html = fileStrip([{ id: 1, has_subtitle: true }, { id: 2, has_subtitle: false }], { fresh: new Set([1]) });
-  assert.match(html, /is-on is-fresh/);
-  assert.match(html, /aria-label="1 of 2 with subtitles"/);
+test('season jumps follow actual season keys and local counts, including specials and unsorted files', () => {
+  const groups = groupBySeason([
+    { season: 7, id: 8, has_subtitle: true }, { season: 7, id: 9, has_subtitle: false },
+    { season: 0, id: 1, has_subtitle: true }, { season: null, id: 21, has_subtitle: false },
+  ]);
+  const html = seasonStrip(groups, new Set([8]));
+  assert.equal(html.match(/<button /g)?.length, 3);
+  assert.match(html, /data-season="s0"[^>]*Specials: 1 of 1[^>]*--coverage:100%/);
+  assert.match(html, /data-season="s7"[^>]*Season 7: 1 of 2[^>]*--coverage:50%/);
+  assert.match(html, /data-season="other"[^>]*Other files: 0 of 1[^>]*--coverage:0%/);
+  assert.equal(html.match(/is-fresh/g)?.length, 1);
 });

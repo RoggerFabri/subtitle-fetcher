@@ -282,7 +282,7 @@ small, .text-small { font-size: var(--fs-14); }
 .title-row-link::after { content: ''; position: absolute; inset: 0; } /* whole row opens the title */
 .title-row { position: relative; }
 /* Fixed-width action column, empty or not, so caption strips line up row to row. */
-.title-row-actions { position: relative; z-index: 1; display: flex; justify-content: flex-end; gap: var(--s-2); min-width: 148px; }
+.title-row-actions { grid-column: 3; position: relative; z-index: 1; display: flex; justify-content: flex-end; gap: var(--s-2); min-width: 148px; }
 /* The row's Fetch button stays quiet until the row is hovered or holds
    focus, then fills primary so the action reads at a glance. Specificity
    beats .button:hover, so it stays filled under the pointer too. */
@@ -318,23 +318,11 @@ small, .text-small { font-size: var(--fs-14); }
   .title-row:hover { background: transparent; }
 }
 
-/* ---------- Caption strip ---------- */
-.caption-strip {
-  display: flex; gap: 2px; align-items: center;
-  height: 12px;
-}
-.cs-seg {
-  flex: 1 1 0; min-width: 2px; max-width: 24px;
-  height: 4px; border-radius: 1px;
-}
-.cs-seg.is-on { background: var(--caption); }
-.cs-seg.is-off { box-shadow: inset 0 0 0 1px var(--bar-off); }
-.caption-strip--files { flex-wrap: wrap; height: auto; row-gap: 6px; }
-.caption-strip--files .cs-seg { flex: 0 0 10px; max-width: none; height: 5px; }
-.cs-seg.is-fresh { animation: cs-fill var(--dur-fill) var(--ease) calc(var(--i, 0) * 15ms) both; }
-@keyframes cs-fill {
-  from { background: transparent; box-shadow: inset 0 0 0 1px var(--bar-off); }
-  to { background: var(--caption); box-shadow: none; }
+/* ---------- Subtitle coverage ---------- */
+.coverage-done .icon { display: inline-block; vertical-align: -0.15em; width: 1em; height: 1em; margin-right: var(--s-1); }
+.caption-strip, .season-jump::before {
+  display: block; height: 5px; border-radius: 999px;
+  background: linear-gradient(to right, var(--caption) var(--coverage), var(--bar-off) var(--coverage));
 }
 
 /* ---------- Toasts ---------- */

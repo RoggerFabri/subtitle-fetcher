@@ -36,6 +36,8 @@ The card views take their artwork from the media folder itself — `poster.*` an
 
 Opening a title shows its seasons and episodes, lets you fetch, pick a specific subtitle from every provider, preview or delete a subtitle, set the IMDb id, and see NFO details and artwork.
 
+Incomplete series show a single coverage bar in Library and Missing. Open a series to see coverage by season and tap a segment to jump to that season. When the segments would be too small to tap, the bar shows overall coverage instead. Select the missing count to see only episodes without subtitles, then **Show all episodes** to return to the full list.
+
 Tap artwork to open it fullscreen. Swipe to change images, hover for arrows, or use the left and right arrow keys in fullscreen. Sets of two to five images have tappable dots. For larger sets, tap the counter to jump to an image from the thumbnail grid. Escape closes the grid or viewer.
 
 Themes: Cinema, Ink and Black (dark), Daylight and High contrast (light), or Match my device. The choice is stored per browser.

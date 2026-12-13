@@ -5,7 +5,8 @@
 // (for kit.observeLazy to reveal) or the fallback tile.
 
 import { esc } from '../../utils.js';
-import { coverageSentence } from '../../components/titleRow.js';
+import { coverageLabel } from '../../components/titleRow.js';
+import { captionStrip } from '../../components/captionStrip.js';
 import { artURL, fallbackTile, pumpArt } from './kit.js';
 
 // One card. The Fetch button (only in the Missing screen's fetch view, and
@@ -22,7 +23,8 @@ function cardHTML(m, opts) {
   <a class="view-card-link" href="#/title/${m.id}">
     <div class="view-card-media"><img alt="" data-art="${m.id}"></div>
     <div class="view-card-name">${esc(m.name)}</div>
-    <div class="view-card-meta">${type}${year} · ${esc(coverageSentence(m))}</div>
+    <div class="view-card-meta">${type}${year} · ${coverageLabel(m)}</div>
+    ${captionStrip(m)}
   </a>
   ${fetch}
 </article>`;

@@ -33,7 +33,7 @@
   --letterbox: #120D14;    /* Missing hero band: dark in every theme */
 
   --seat-hover: color-mix(in srgb, var(--seat) 70%, var(--aisle));
-  --bar-off: color-mix(in srgb, var(--dim) 55%, transparent);   /* empty caption bar outline */
+  --bar-off: color-mix(in srgb, var(--dim) 32%, transparent);   /* unfilled subtitle coverage */
   --scrim: color-mix(in srgb, var(--edge) 62%, transparent);
 
   /* Type */

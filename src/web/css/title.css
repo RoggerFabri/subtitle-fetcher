@@ -27,7 +27,7 @@ dialog.sheet--full .title-view {
 }
 .tv-head button { flex: none; }
 .tv-head .button { padding-inline: var(--s-3); }
-.tv-status { display: grid; gap: var(--s-2); }
+.tv-status { font-size: var(--fs-14); }
 .tv-name {
   flex: 1; min-width: 0;
   font-size: var(--fs-25); font-weight: 700;
@@ -38,14 +38,30 @@ dialog.sheet--full .title-view {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
   color: var(--dim); font-size: var(--fs-14);
 }
-/* On phones, kind, coverage and strip share a line below the title. */
+.tv-coverage, .tv-episode-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-2);
+}
+.tv-coverage button {
+  display: inline-flex; align-items: center; min-height: 32px;
+  padding: 0; border: 0; background: transparent; color: var(--dim); cursor: pointer;
+}
+.tv-coverage button:enabled:hover { color: var(--projector); text-decoration: underline; }
+.tv-coverage button:disabled { cursor: default; }
+.tv-coverage .icon { width: 16px; height: 16px; }
+.tv-track { display: grid; align-items: center; height: 32px; margin-bottom: -12px; }
+.season-strip, .tv-track.has-room .caption-strip { display: none; }
+.tv-track.has-room .season-strip { display: flex; }
+.season-jump {
+  flex: 1; height: 32px; padding: 0 2px; border: 0; background: transparent; cursor: pointer;
+}
+.season-jump::before { content: ''; height: 6px; }
+.season-jump:hover::before, .season-jump:focus-visible::before { box-shadow: 0 0 0 1px var(--projector); }
+.season-jump.is-fresh::before { animation: coverage-flash var(--dur-fill) var(--ease); }
+@keyframes coverage-flash { from { opacity: 0.3; } to { opacity: 1; } }
+.tv-section:not(.missing-only) [data-action="title.show-all"],
+.tv-section.missing-only :is(.tv-season.is-complete, .tv-file.is-have) { display: none; }
 @media (max-width: 719px) {
-  .tv-status { display: block; }
   .tv-name { font-size: var(--fs-20); }
-  .tv-meta { display: inline-flex; }
-  .tv-coverage { display: inline; color: var(--dim); font-size: var(--fs-14); }
-  .tv-coverage::before { content: '· '; }
-  .tv-strip { display: inline-flex; align-items: center; margin-left: var(--s-2); }
   .tv-section { gap: var(--s-2); }
 }
 

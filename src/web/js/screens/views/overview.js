@@ -5,8 +5,9 @@
 // (overviewHTML is pure markup, hydrateOverview fills the thumb slot once
 // the art list resolves, fallback tile when the title has no poster).
 
-import { esc, fmt, plural } from '../../utils.js';
-import { coverageSentence } from '../../components/titleRow.js';
+import { esc } from '../../utils.js';
+import { coverageLabel } from '../../components/titleRow.js';
+import { captionStrip } from '../../components/captionStrip.js';
 import { artURL, fallbackTile, pumpArt } from './kit.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -19,17 +20,6 @@ function addedLabel(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
-}
-
-// Library rows carry the coverage sentence; the Missing screen (fetch view)
-// carries the missing count instead — for series that is exactly what the
-// coverage sentence says, for movies it becomes "N file(s) missing".
-function statusLine(m, opts) {
-  if (opts?.actions === 'fetch' && m.type !== 'series') {
-    const missing = Math.max((m.total_count || 0) - (m.subtitles_count || 0), 0);
-    return `${fmt(missing)} ${plural(missing, 'file', 'files')} missing`;
-  }
-  return coverageSentence(m);
 }
 
 // One row. The Fetch button (only in the Missing screen's fetch view, and
@@ -51,7 +41,8 @@ function rowHTML(m, opts) {
     <div class="view-card-media"><img alt="" data-art="${m.id}"></div>
     <div class="view-card-body">
       <div class="view-card-name">${esc(m.name)}</div>
-      <div class="view-card-meta">${type} · ${esc(statusLine(m, opts))}</div>
+      <div class="view-card-meta">${type} · ${coverageLabel(m)}</div>
+      ${captionStrip(m)}
     </div>
     ${date}
   </a>

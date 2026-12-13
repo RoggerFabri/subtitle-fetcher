@@ -36,12 +36,12 @@ export function fileRow(m, f) {
 }
 
 function seasonBlock(m, g, isOpen) {
-  const missing = g.files.some(f => !f.has_subtitle);
+  const missing = g.withSubs < g.files.length;
   const action = (g.number !== null && missing)
     ? `<button type="button" class="button button--small" data-action="fetch-season" data-id="${m.id}" data-season="${g.number}">Fetch season</button>`
     : '';
   const note = g.number === null ? '<span class="tv-season-note">Rescan to sort these into seasons.</span>' : '';
-  return `<details class="tv-season" data-season-key="${g.key}"${isOpen ? ' open' : ''}>
+  return `<details class="tv-season${missing ? '' : ' is-complete'}" data-season-key="${g.key}"${isOpen ? ' open' : ''}>
     <summary class="tv-season-head">
       <span class="tv-chev" aria-hidden="true">${icon('chevron')}</span>
       <span class="tv-season-title">${esc(g.label)}</span>
@@ -53,9 +53,15 @@ function seasonBlock(m, g, isOpen) {
 }
 
 // `groups` is groupBySeason(files), or null while no list is available yet.
-export function episodesHTML(m, groups, openSeasons) {
-  if (!groups) {
-    return `<section class="tv-section"><h3>Episodes</h3><p class="text-dim">Loading files…</p></section>`;
-  }
-  return `<section class="tv-section"><h3>Episodes</h3>${groups.map(g => seasonBlock(m, g, openSeasons.has(g.key))).join('')}</section>`;
+export function episodesHTML(m, groups, openSeasons, missingOnly) {
+  const body = groups
+    ? groups.map(g => seasonBlock(m, g, openSeasons.has(g.key))).join('')
+    : '<p class="text-dim">Loading files…</p>';
+  return `<section class="tv-section${missingOnly ? ' missing-only' : ''}" id="episodes">
+    <div class="tv-episode-head">
+      <h3 tabindex="-1">Episodes</h3>
+      <button type="button" class="button button--small" data-action="title.show-all">Show all episodes</button>
+    </div>
+    ${body}
+  </section>`;
 }

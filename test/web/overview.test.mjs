@@ -28,7 +28,8 @@ test('overviewHTML puts the 2:3 thumb, name, type and coverage line in each row'
   assert.match(html, /<img[^>]+data-art="31"/, 'thumb art slot per row');
   assert.match(html, /view-card-media/, 'thumb has a media slot');
   assert.match(html, /view-card-name[^>]*>Cold Case Garden</);
-  assert.match(html, /view-card-meta[^>]*>Movie · No subtitle</);
+  assert.match(html, /view-card-meta[^>]*>Movie · No subtitles</);
+  assert.match(html, /aria-label="5 of 8 with subtitles"/);
   assert.match(html, /view-card-meta[^>]*>Series · 3 of 8 episodes missing</);
 });
 
@@ -55,12 +56,6 @@ test('a complete title gets no fetch button even in the fetch view', () => {
   const html = overviewHTML([COMPLETE], { actions: 'fetch' });
   assert.doesNotMatch(html, /fetch-title/);
   assert.match(html, /Winter Logic/, 'the row still renders');
-});
-
-test('the fetch view shows the missing count, not the coverage sentence', () => {
-  const html = overviewHTML([MOVIE, SERIES], { actions: 'fetch' });
-  assert.match(html, /1 file missing/, 'movie missing count');
-  assert.match(html, /3 of 8 episodes missing/, 'series missing count');
 });
 
 test('overviewHTML invents no plot, quality or size columns', () => {
