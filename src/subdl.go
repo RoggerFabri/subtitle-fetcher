@@ -220,13 +220,23 @@ func (p *subdlProvider) searchContext(ctx context.Context, params map[string]str
 
 	var result struct {
 		Status    bool             `json:"status"`
+		Error     string           `json:"error"`
 		Subtitles []map[string]any `json:"subtitles"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, subdlHTTPError(err, "invalid search response")
 	}
 	if !result.Status {
-		return nil, errors.New("API returned an unsuccessful status")
+		// The error code is a fixed provider token ("rate_limit", …); cap its
+		// length so a misbehaving body cannot flood the logs.
+		code := strings.TrimSpace(result.Error)
+		if len(code) > 64 {
+			code = code[:64]
+		}
+		if code == "" {
+			code = "unspecified"
+		}
+		return nil, fmt.Errorf("API returned an unsuccessful status: %s", code)
 	}
 	return result.Subtitles, nil
 }

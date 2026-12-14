@@ -44,6 +44,26 @@ func (b subdlHeldBody) Read(buf []byte) (int, error) {
 	return b.ReadCloser.Read(buf)
 }
 
+// A 200 with status:false carries the reason in the body's error field;
+// the log line must keep it instead of a generic message (observed in the
+// 2026-12-14 diagnostic batch).
+func TestSubdlStatusFalseKeepsErrorCode(t *testing.T) {
+	p := subdlTestProvider(func(r *http.Request) (*http.Response, error) {
+		return subdlTestResponse(http.StatusOK, `{"status":false,"error":"no_episodes"}`), nil
+	})
+	_, err := p.searchContext(context.Background(), map[string]string{"api_key": "k"})
+	if err == nil || !strings.Contains(err.Error(), "no_episodes") {
+		t.Fatalf("status:false lost its error code: %v", err)
+	}
+	p2 := subdlTestProvider(func(r *http.Request) (*http.Response, error) {
+		return subdlTestResponse(http.StatusOK, `{"status":false}`), nil
+	})
+	_, err = p2.searchContext(context.Background(), map[string]string{"api_key": "k"})
+	if err == nil || !strings.Contains(err.Error(), "unspecified") {
+		t.Fatalf("status:false without a code: %v", err)
+	}
+}
+
 func TestSubdlPacesAutomaticAndPickerThroughBody(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		start := time.Now()

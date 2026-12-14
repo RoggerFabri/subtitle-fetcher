@@ -111,6 +111,17 @@ func TestNumberedEpisodeRejectsContradictoryMetadata(t *testing.T) {
 	}
 }
 
+// The live API omits feature_type when the request already filters
+// type=tvshow, and lowercases the show title while episode titles keep the
+// quoted prefix capitalised (both observed for imdb_id=426769 on 2026-12-14).
+func TestEpisodeCatalogMatchesLiveAPIQuirks(t *testing.T) {
+	const data = `{"data":[{"attributes":{"title":"peppa pig","imdb_id":426769,"seasons":[{"season_number":8,"episodes":[{"episode_number":50,"title":"\"Peppa Pig\" House Rules","feature_id":813}]}]}}]}`
+	index, err := readEpisodeIndex(strings.NewReader(data), 426769)
+	if err != nil || index["house rules"].featureID != 813 {
+		t.Fatalf("live-shape catalog: %v, %v", index, err)
+	}
+}
+
 func TestEpisodeCatalogRequiresUniqueTitle(t *testing.T) {
 	const data = `{"data":[{"attributes":{"feature_type":"Tvshow","title":"Peppa Pig","imdb_id":426769,"seasons":[{"season_number":8,"episodes":[{"episode_number":50,"title":"House Rules","feature_id":813},{"episode_number":10,"title":"Hiccups","feature_id":999}]},{"season_number":1,"episodes":[{"episode_number":11,"title":"HICCUPS!","feature_id":111}]}]}}]}`
 	index, err := readEpisodeIndex(strings.NewReader(data), 426769)

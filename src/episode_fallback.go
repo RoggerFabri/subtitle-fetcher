@@ -78,17 +78,27 @@ func readEpisodeIndex(r io.Reader, series int) (map[string]indexedEpisode, error
 	var usable bool
 	for _, row := range response.Data {
 		show := row.Attributes
-		if show.IMDb != series || !strings.EqualFold(show.Type, "tvshow") {
+		// The live API omits feature_type when the request already filters
+		// type=tvshow (observed 2026-12-14 for imdb_id=426769), so an empty
+		// type is the filtered show, not a mismatch.
+		if show.IMDb != series || (show.Type != "" && !strings.EqualFold(show.Type, "tvshow")) {
 			continue
 		}
 		if index != nil {
 			return nil, catalogError("catalog_series_ambiguous")
 		}
 		index = make(map[string]indexedEpisode)
+		// The live API lowercases the show title but keeps the quoted
+		// prefix in episode titles capitalised ("Peppa Pig" Hiccups), so
+		// the prefix match must ignore case.
 		prefix := `"` + show.Title + `" `
 		for _, season := range show.Seasons {
 			for _, ep := range season.Episodes {
-				title := normalizeTitle(strings.TrimPrefix(ep.Title, prefix))
+				title := ep.Title
+				if len(title) > len(prefix) && strings.EqualFold(title[:len(prefix)], prefix) {
+					title = title[len(prefix):]
+				}
+				title = normalizeTitle(title)
 				if title == "" {
 					continue
 				}
