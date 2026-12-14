@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,8 +17,9 @@ import (
 )
 
 const (
-	apiBase = "https://api.opensubtitles.com/api/v1"
-	appName = "SubtitleFetcher v1.0"
+	apiBase       = "https://api.opensubtitles.com/api/v1"
+	appName       = "SubtitleFetcher v1.0"
+	osHTTPTimeout = 30 * time.Second
 )
 
 type client struct {
@@ -29,13 +31,14 @@ type client struct {
 	token    string
 	// blocker, when set, records a download-quota deadline so later calls
 	// skip the HTTP round trip entirely until the quota resets.
-	blocker *dailyBlocker
-	mu      sync.Mutex
+	blocker      *dailyBlocker
+	downloadGate requestGate
+	mu           sync.Mutex
 }
 
 func newClient(apiKey, username, password string) *client {
 	return &client{
-		hc:       &http.Client{Timeout: 30 * time.Second},
+		hc:       &http.Client{Timeout: osHTTPTimeout},
 		base:     apiBase,
 		apiKey:   apiKey,
 		username: username,
@@ -43,7 +46,7 @@ func newClient(apiKey, username, password string) *client {
 	}
 }
 
-// osRetryDelay is the pause before the single retry after a retryable status.
+// osRetryDelay is the default cooldown and the maximum inline transfer wait.
 // A package var so tests can shorten it without a real sleep.
 var osRetryDelay = 10 * time.Second
 
@@ -52,23 +55,33 @@ func jsonBody(v any) *bytes.Reader {
 	return bytes.NewReader(b)
 }
 
+func (c *client) authToken() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.token
+}
+
 func (c *client) do(req *http.Request) (*http.Response, error) {
+	return c.doWithToken(req, c.authToken())
+}
+
+func (c *client) doWithToken(req *http.Request, token string) (*http.Response, error) {
 	req.Header.Set("Api-Key", c.apiKey)
 	req.Header.Set("User-Agent", appName)
 	req.Header.Set("Content-Type", "application/json")
-	if c.token != "" {
-		req.Header.Set("Authorization", "Bearer "+c.token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
 	}
 	return c.hc.Do(req)
 }
 
-// retryable returns true for status codes that warrant a single retry after a pause.
+// retryable recognizes temporary throttling or upstream failure statuses.
 func retryable(code int) bool {
 	return code == 429 || code == 503 || code == 502 || code == 504
 }
 
 // withRetry calls doReq, and if the response status is retryable, waits and tries once more.
-func withRetry(label string, doReq func() (*http.Response, error)) (*http.Response, error) {
+func withRetry(ctx context.Context, label string, doReq func() (*http.Response, error)) (*http.Response, error) {
 	resp, err := doReq()
 	if err != nil {
 		return nil, err
@@ -76,49 +89,50 @@ func withRetry(label string, doReq func() (*http.Response, error)) (*http.Respon
 	if retryable(resp.StatusCode) {
 		resp.Body.Close()
 		fmt.Printf("  %s — server returned %d, waiting %s and retrying…\n", label, resp.StatusCode, osRetryDelay)
-		time.Sleep(osRetryDelay)
+		if err := waitOpenSubtitlesRetry(ctx, osRetryDelay); err != nil {
+			return nil, err
+		}
 		return doReq()
 	}
 	return resp, nil
 }
 
 func (c *client) login() error {
+	return c.loginContext(context.Background())
+}
+
+func (c *client) loginContext(ctx context.Context) error {
 	payload := map[string]string{"username": c.username, "password": c.password}
 
 	doReq := func() (*http.Response, error) {
-		req, _ := http.NewRequest("POST", c.base+"/login", jsonBody(payload))
-		return c.do(req)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/login", jsonBody(payload))
+		if err != nil {
+			return nil, err
+		}
+		// Login never needs the existing token, which may have just expired.
+		return c.doWithToken(req, "")
 	}
 
-	resp, err := withRetry("login", doReq)
+	resp, err := withRetry(ctx, "login", doReq)
 	if err != nil {
-		return err
+		return safeOpenSubtitlesError("login", "request failed", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return fmt.Errorf("login failed %d: %s", resp.StatusCode, data)
+		return fmt.Errorf("opensubtitles login returned HTTP %d", resp.StatusCode)
 	}
 
 	var result struct {
 		Token string `json:"token"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return err
+		return safeOpenSubtitlesError("login", "invalid response", err)
 	}
 	c.mu.Lock()
 	c.token = result.Token
 	c.mu.Unlock()
 	return nil
-}
-
-// relogin clears the current token and logs in again. Used when a 401 is received.
-func (c *client) relogin() error {
-	c.mu.Lock()
-	c.token = ""
-	c.mu.Unlock()
-	return c.login()
 }
 
 func (c *client) logout() {
@@ -146,13 +160,13 @@ func (c *client) search(params map[string]string) ([]map[string]any, error) {
 		return c.do(req)
 	}
 
-	resp, err := withRetry("search", doReq)
+	resp, err := withRetry(context.Background(), "search", doReq)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode == 401 {
 		resp.Body.Close()
-		if err := c.relogin(); err != nil {
+		if err := c.login(); err != nil {
 			return nil, fmt.Errorf("re-login failed: %w", err)
 		}
 		resp, err = doReq()
@@ -176,56 +190,6 @@ func (c *client) search(params map[string]string) ([]map[string]any, error) {
 	return result.Data, nil
 }
 
-func (c *client) requestDownload(fileID int) (string, error) {
-	payload := map[string]int{"file_id": fileID}
-
-	doReq := func() (*http.Response, error) {
-		req, _ := http.NewRequest("POST", c.base+"/download", jsonBody(payload))
-		return c.do(req)
-	}
-
-	resp, err := withRetry("download", doReq)
-	if err != nil {
-		return "", err
-	}
-	if resp.StatusCode == 401 {
-		resp.Body.Close()
-		if err := c.relogin(); err != nil {
-			return "", fmt.Errorf("re-login failed: %w", err)
-		}
-		resp, err = doReq()
-		if err != nil {
-			return "", err
-		}
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		if resp.StatusCode == http.StatusNotAcceptable || isDailyLimit(resp.StatusCode, data) {
-			// Download quota hit: block until the supplied reset_at (when it
-			// is still in the future) or the next UTC midnight, so the rest
-			// of the batch stops asking.
-			if c.blocker != nil {
-				until := resetDeadline(data, time.Now())
-				if c.blocker.set(until) {
-					fmt.Printf("[opensubtitles] daily limit reached — skipping until %s\n", formatReset(until))
-				}
-			}
-			return "", errDailyLimit
-		}
-		return "", fmt.Errorf("download request failed %d: %s", resp.StatusCode, data)
-	}
-
-	var result struct {
-		Link string `json:"link"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return "", err
-	}
-	return result.Link, nil
-}
-
 type userInfo struct {
 	UserID             int    `json:"user_id"`
 	Level              string `json:"level"`
@@ -237,7 +201,7 @@ type userInfo struct {
 
 func (c *client) getUser() (*userInfo, error) {
 	req, _ := http.NewRequest("GET", c.base+"/infos/user", nil)
-	resp, err := withRetry("user", func() (*http.Response, error) { return c.do(req) })
+	resp, err := withRetry(context.Background(), "user", func() (*http.Response, error) { return c.do(req) })
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +299,7 @@ func matchesShow(sub map[string]any, keywords []string) bool {
 
 type openSubtitlesProvider struct {
 	username, password, apiKey string
+	ctx                        context.Context
 	cl                         *client
 	blocker                    dailyBlocker
 	catalog                    episodeCatalog
@@ -350,7 +315,7 @@ func (p *openSubtitlesProvider) Name() string { return "opensubtitles" }
 func (p *openSubtitlesProvider) Open() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.cl != nil && p.cl.token != "" {
+	if p.cl != nil && p.cl.authToken() != "" {
 		return nil // reuse existing session
 	}
 	p.cl = newClient(p.apiKey, p.username, p.password)
@@ -447,20 +412,14 @@ func (p *openSubtitlesProvider) DownloadCandidate(handle, videoPath string) (str
 	if err != nil {
 		return "", fmt.Errorf("invalid file id: %w", err)
 	}
-	dlLink, err := p.cl.requestDownload(fid)
-	if err != nil {
-		return "", err
+	ctx := p.ctx
+	if ctx == nil {
+		ctx = context.Background()
 	}
-	resp, err := http.Get(dlLink) //nolint:noctx
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 200))
-		return "", fmt.Errorf("subtitle download failed %d: %s", resp.StatusCode, snippet)
-	}
-	data, err := io.ReadAll(resp.Body)
+	p.mu.Lock()
+	cl := p.cl
+	p.mu.Unlock()
+	data, err := cl.download(ctx, fid, &p.blocker)
 	if err != nil {
 		return "", err
 	}
@@ -481,151 +440,75 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)
-	var lines []string
-
 	type strategy struct {
-		label string
-		run   func() ([]map[string]any, error)
+		label, query             string
+		enabled, byID, prefilter bool
 	}
 
+	movie := mediaType == "movie"
+	idParam, parentID := "parent_imdb_id", imdbID
 	var strategies []strategy
-
-	if mediaType == "movie" {
+	if movie {
+		idParam, parentID = "imdb_id", ""
 		strategies = []strategy{
-			{
-				label: "imdb_id",
-				run: func() ([]map[string]any, error) {
-					if imdbID == "" {
-						return nil, nil
-					}
-					res, err := p.cl.search(map[string]string{
-						"imdb_id":   imdbID,
-						"languages": "en",
-					})
-					if err != nil {
-						return nil, err
-					}
-					return filterByShow(res, keywords, ""), nil
-				},
-			},
-			{
-				label: "title",
-				run: func() ([]map[string]any, error) {
-					res, err := p.cl.search(map[string]string{
-						"query":     show,
-						"languages": "en",
-					})
-					if err != nil {
-						return nil, err
-					}
-					return filterByShow(res, keywords, ""), nil
-				},
-			},
+			{label: "imdb_id", enabled: imdbID != "", byID: true, prefilter: true},
+			{label: "title", query: show, enabled: true, prefilter: true},
 		}
 	} else {
 		strategies = []strategy{
-			{
-				label: "imdb+S+E",
-				run: func() ([]map[string]any, error) {
-					if imdbID == "" || !hasSE {
-						return nil, nil
-					}
-					return p.cl.search(map[string]string{
-						"parent_imdb_id": imdbID,
-						"season_number":  strconv.Itoa(season),
-						"episode_number": strconv.Itoa(episode),
-						"languages":      "en",
-					})
-				},
-			},
-			{
-				label: "show+ep",
-				run: func() ([]map[string]any, error) {
-					if !hasSE || epTitle == "" {
-						return nil, nil
-					}
-					res, err := p.cl.search(map[string]string{
-						"query":          show + " " + epTitle,
-						"languages":      "en",
-						"season_number":  strconv.Itoa(season),
-						"episode_number": strconv.Itoa(episode),
-					})
-					if err != nil {
-						return nil, err
-					}
-					return filterByShow(res, keywords, imdbID), nil
-				},
-			},
-			{
-				label: "show+S+E",
-				run: func() ([]map[string]any, error) {
-					if !hasSE {
-						return nil, nil
-					}
-					res, err := p.cl.search(map[string]string{
-						"query":          show,
-						"languages":      "en",
-						"season_number":  strconv.Itoa(season),
-						"episode_number": strconv.Itoa(episode),
-					})
-					if err != nil {
-						return nil, err
-					}
-					return filterByShow(res, keywords, imdbID), nil
-				},
-			},
-			{
-				label: "imdb(specials)",
-				run: func() ([]map[string]any, error) {
-					if hasSE || imdbID == "" {
-						return nil, nil
-					}
-					res, err := p.cl.search(map[string]string{
-						"parent_imdb_id": imdbID,
-						"languages":      "en",
-					})
-					if err != nil {
-						return nil, err
-					}
-					return filterByShow(res, keywords, imdbID), nil
-				},
-			},
-			{
-				label: "show(specials)",
-				run: func() ([]map[string]any, error) {
-					if hasSE {
-						return nil, nil
-					}
-					res, err := p.cl.search(map[string]string{
-						"query":     show,
-						"languages": "en",
-					})
-					if err != nil {
-						return nil, err
-					}
-					return filterByShow(res, keywords, imdbID), nil
-				},
-			},
+			{label: "imdb+S+E", enabled: hasSE && imdbID != "", byID: true},
+			{label: "show+ep", query: show + " " + epTitle, enabled: hasSE && epTitle != "", prefilter: true},
+			{label: "show+S+E", query: show, enabled: hasSE, prefilter: true},
+			{label: "imdb(specials)", enabled: !hasSE && imdbID != "", byID: true, prefilter: true},
+			{label: "show(specials)", query: show, enabled: !hasSE, prefilter: true},
 		}
 	}
 
+	lines := make([]string, 0, len(strategies)+2)
 	var subtitles []map[string]any
 	failure := "none"
 	for _, strat := range strategies {
-		res, err := strat.run()
-		if err != nil {
-			failure = providerFailure(err)
-			lines = append(lines, fmt.Sprintf("  [%s] error: %v", strat.label, err))
+		if !strat.enabled || len(subtitles) > 0 {
+			lines = append(lines, "  ["+strat.label+"] not executed")
 			continue
 		}
+		params := map[string]string{"languages": "en"}
+		if strat.byID {
+			params[idParam] = imdbID
+		} else {
+			params["query"] = strat.query
+		}
+		if !movie && hasSE {
+			params["season_number"] = strconv.Itoa(season)
+			params["episode_number"] = strconv.Itoa(episode)
+		}
+		res, err := p.cl.search(params)
+		if err != nil {
+			failure = providerFailure(err)
+			lines = append(lines, fmt.Sprintf("  [%s] search failed: %s", strat.label, failure))
+			continue
+		}
+		raw := len(res)
+		if strat.prefilter {
+			res = filterByShow(res, keywords, parentID)
+		}
 		if mediaType == "series" {
-			res = numberedSubtitles(res, stem, imdbID, epTitle, season, episode)
+			showRejected := raw - len(res)
+			var rejected numberedRejections
+			res, rejected = numberedSubtitles(res, stem, imdbID, epTitle, season, episode)
+			lines = append(lines, numberedSearchReport(strat.label, raw, showRejected, len(res), rejected))
+		} else {
+			valid := res[:0]
+			for _, row := range res {
+				files, _ := attrs(row)["files"].([]any)
+				if automaticFileID(files) > 0 {
+					valid = append(valid, row)
+				}
+			}
+			res = valid
+			lines = append(lines, fmt.Sprintf("  [%s] %d result(s)", strat.label, len(res)))
 		}
-		lines = append(lines, fmt.Sprintf("  [%s] %d result(s)", strat.label, len(res)))
-		if len(res) > 0 {
-			subtitles = res
-			break
-		}
+		subtitles = res
 	}
 
 	flush := func(ok bool) bool {
@@ -641,23 +524,20 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 	}
 
 	best := subtitles[0]
+	bestCount := downloadCount(best)
 	for _, s := range subtitles[1:] {
-		if downloadCount(s) > downloadCount(best) {
-			best = s
+		if count := downloadCount(s); count > bestCount {
+			best, bestCount = s, count
 		}
 	}
-	lines = append(lines, fmt.Sprintf("  Selected: %s | downloads: %d", attrString(best, "release"), downloadCount(best)))
+	lines = append(lines, fmt.Sprintf("  Selected candidate (downloads: %d)", bestCount))
 
-	fid, ok := fileID(best)
-	if !ok {
-		lines = append(lines, "  Could not get file ID.")
-		return flush(false), "none"
-	}
-
+	fid, _ := fileID(best) // All accepted rows have a usable file ID.
 	name, err := p.DownloadCandidate(strconv.Itoa(fid), videoPath)
 	if err != nil {
-		lines = append(lines, fmt.Sprintf("  Download failed: %v", err))
-		return flush(false), providerFailure(err)
+		outcome := providerFailure(err)
+		lines = append(lines, "  Download failed: "+outcome)
+		return flush(false), outcome
 	}
 	lines = append(lines, fmt.Sprintf("  Saved: %s", name))
 	return flush(true), ""

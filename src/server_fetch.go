@@ -100,12 +100,24 @@ func (s *server) fetchSubtitlesForFiles(files []apiFile, media apiMedia, run act
 		wg.Add(1)
 		go func(file apiFile) {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-s.ctx.Done():
+				return
+			}
+			if s.ctx.Err() != nil {
+				return
+			}
 
 			var printMu sync.Mutex
 			trace := make([]providerAttempt, 0, len(providers))
 			success, outcome := fetchWithProviders(file.Path, show, keywords, imdbID, media.Type, providers, &printMu, &trace)
+			// Cancellation is not a provider failure. A saved sidecar, however,
+			// must be recorded even if shutdown raced its final write.
+			if !success && s.ctx.Err() != nil {
+				return
+			}
 
 			mu.Lock()
 			defer mu.Unlock()
@@ -164,13 +176,20 @@ func deferralOverride(trace []providerAttempt, providers []subtitleProvider, pre
 		case "quota", "timeout", "error":
 			failed++
 			d := now.Add(transient)
-			if a.Outcome == "quota" {
-				for _, p := range providers {
-					if p.Name() == a.Provider {
-						d = quotaDeadline(p, now)
-						break
+			for _, p := range providers {
+				if p.Name() != a.Provider {
+					continue
+				}
+				if a.Outcome == "quota" {
+					d = quotaDeadline(p, now)
+				} else if gated, ok := p.(transientBlocker); ok {
+					// Respect a long Retry-After without delaying a different
+					// provider that can recover sooner.
+					if until, active := gated.transientDeadlineAt(now); active && until.After(d) {
+						d = until
 					}
 				}
+				break
 			}
 			if earliest.IsZero() || d.Before(earliest) {
 				earliest = d

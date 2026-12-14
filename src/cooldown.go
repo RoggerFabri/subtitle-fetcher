@@ -13,7 +13,7 @@ import (
 // 429 because its DAILY quota is exhausted, later searches skip the HTTP call
 // entirely until the deadline: a short retry can never succeed against a limit
 // that resets at midnight, and hammering it only slows the whole fetch batch.
-// Burst (per-second) 429s do not set a blocker — those keep the retry behavior.
+// Burst limits use a separate deadline on the endpoint's request gate.
 type dailyBlocker struct {
 	mu    sync.Mutex
 	until time.Time

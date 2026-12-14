@@ -100,7 +100,7 @@ func TestNumberedEpisodeRejectsContradictoryMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := numberedSubtitles(rows, "Peppa Pig S08E52 House Rules", "0426769", "House Rules", 8, 52)
+	got, _ := numberedSubtitles(rows, "Peppa Pig S08E52 House Rules", "0426769", "House Rules", 8, 52)
 	if len(got) != 2 {
 		t.Fatalf("expected bare and show-prefixed titles: %v", got)
 	}

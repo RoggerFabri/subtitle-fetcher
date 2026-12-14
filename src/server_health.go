@@ -118,14 +118,13 @@ func (s *server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 			"vip":                 info.VIP,
 		})
 	case "subdl":
-		k := getSetting(s.db, settingSubDLApiKey)
-		if k == "" {
+		p := s.subDL()
+		if p == nil {
 			jsonOK(w, map[string]any{"ok": false, "error": "API key not configured"})
 			return
 		}
-		p := newSubDLProvider(k)
-		res, err := p.search(map[string]string{
-			"api_key":       k,
+		res, err := p.searchContext(r.Context(), map[string]string{
+			"api_key":       p.apiKey,
 			"languages":     "EN",
 			"type":          "movie",
 			"film_name":     "test",
@@ -155,6 +154,22 @@ func (s *server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	default:
 		jsonError(w, "unknown provider: "+providerName, http.StatusBadRequest)
 	}
+}
+
+// The Settings probe, picker and batch workers share the same request budget.
+// Compare the key here so an imported credential also gets a fresh budget.
+func (s *server) subDL() *subdlProvider {
+	s.provMu.Lock()
+	defer s.provMu.Unlock()
+	key := getSetting(s.db, settingSubDLApiKey)
+	if key == "" {
+		return nil
+	}
+	if s.subdlProv == nil || s.subdlProv.apiKey != key {
+		s.subdlProv = newSubDLProvider(key)
+		s.subdlProv.ctx = s.ctx
+	}
+	return s.subdlProv
 }
 
 func (s *server) loadProviders() ([]subtitleProvider, error) {
@@ -188,19 +203,14 @@ func (s *server) loadProviders() ([]subtitleProvider, error) {
 				s.osProviderMu.Lock()
 				if s.osProvider == nil {
 					s.osProvider = newOpenSubtitlesProvider(u, pw, k)
+					s.osProvider.ctx = s.ctx
 				}
 				p := s.osProvider
 				s.osProviderMu.Unlock()
 				out = append(out, p)
 			}
 		case "subdl":
-			if k := getSetting(s.db, settingSubDLApiKey); k != "" {
-				s.provMu.Lock()
-				if s.subdlProv == nil {
-					s.subdlProv = newSubDLProvider(k)
-				}
-				p := s.subdlProv
-				s.provMu.Unlock()
+			if p := s.subDL(); p != nil {
 				out = append(out, p)
 			}
 		case "wyzie":

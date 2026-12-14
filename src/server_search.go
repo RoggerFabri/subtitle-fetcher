@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -55,21 +56,29 @@ func (s *server) handleSearchFile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
 	ch := make(chan []SubtitleCandidate, len(providers))
 	for _, p := range providers {
 		go func(p subtitleProvider) {
+			if subdl, ok := p.(*subdlProvider); ok {
+				c, _ := subdl.searchSubtitlesContext(ctx, searchFilePath, show, keywords, imdbID, m.Type)
+				ch <- c
+				return
+			}
 			c, _ := p.SearchSubtitles(searchFilePath, show, keywords, imdbID, m.Type)
 			ch <- c
 		}(p)
 	}
 
-	timeout := time.After(15 * time.Second)
 	var all []SubtitleCandidate
+collect:
 	for range providers {
 		select {
 		case c := <-ch:
 			all = append(all, c...)
-		case <-timeout:
+		case <-ctx.Done():
+			break collect
 		}
 	}
 

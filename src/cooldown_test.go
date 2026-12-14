@@ -118,7 +118,7 @@ func TestSubdlDailyLimitBlocksAfterOneCall(t *testing.T) {
 		t.Fatalf("daily-limit search = (%v, %v), want daily limit", res, err)
 	}
 	if hits != 1 {
-		t.Fatalf("daily-limit search made %d HTTP calls (3s retry ran), want 1", hits)
+		t.Fatalf("daily-limit search made %d HTTP calls, want 1", hits)
 	}
 	until, blocked := p.blocker.deadline()
 	if !blocked || !until.After(before) {

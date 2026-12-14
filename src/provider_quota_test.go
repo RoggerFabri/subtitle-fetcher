@@ -135,36 +135,6 @@ func TestWyzieDailyLimitAfterBurstRetry(t *testing.T) {
 	}
 }
 
-func TestSubdlDailyLimitAfterBurstRetry(t *testing.T) {
-	old := subdlRetryDelay
-	subdlRetryDelay = 0
-	t.Cleanup(func() { subdlRetryDelay = old })
-
-	hits := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits++
-		w.WriteHeader(http.StatusTooManyRequests)
-		if hits == 1 {
-			_, _ = w.Write([]byte(`{"status":false,"error":"too_many_requests","message":"slow down"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"status":false,"statusCode":429,"error":"daily_limit","message":"Daily Limit"}`))
-	}))
-	t.Cleanup(srv.Close)
-	p := &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
-
-	res, err := p.search(map[string]string{"api_key": "k"})
-	if !errors.Is(err, errDailyLimit) || res != nil {
-		t.Fatalf("post-burst daily limit: (%v, %v), want errDailyLimit", res, err)
-	}
-	if hits != 2 {
-		t.Fatalf("made %d calls, want 2 (burst then daily)", hits)
-	}
-	if _, blocked := p.blocker.deadline(); !blocked {
-		t.Fatal("blocker must be active after a post-burst daily limit")
-	}
-}
-
 // --- opensubtitles: download quota sets a cached blocker; blocked = no HTTP ---
 
 func osProviderAt(t *testing.T, handler http.HandlerFunc) (*openSubtitlesProvider, *int) {

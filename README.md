@@ -113,11 +113,13 @@ Providers are tried in configured priority order; the first to return a result w
 
 | Provider | Auth required | Notes |
 | --- | --- | --- |
-| [OpenSubtitles](https://www.opensubtitles.com) | Username + password + API key | Largest index; VIP account removes download limits |
-| [SubDL](https://subdl.com) | API key | Daily limits and temporary rate limits are handled separately |
+| [OpenSubtitles](https://www.opensubtitles.com) | Username + password + API key | Downloads pause when the service is overloaded or rate-limited. Daily quotas are handled separately. |
+| [SubDL](https://subdl.com) | API key | Searches start at most once per second, including manual searches and connection tests. |
 | [Wyzie](https://sub.wyzie.io) | API key | IMDB ID required |
 
 Provider credentials, order, and enable/disable toggles are configured from the Settings tab in the web UI and stored in the database.
+
+When a provider asks the app to wait, other providers can still find a subtitle. A temporary failure doesn’t count as a completed search with no match. Raising **Parallel downloads** won’t bypass a provider’s rate limit.
 
 ## Supported formats
 
