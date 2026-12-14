@@ -32,16 +32,18 @@ Starts an HTTP server at `http://localhost:8080`. The UI works on desktop and ph
 - **Missing**: only titles that still need subtitles. **Fetch all** searches every incomplete title, even those hidden by filters, two at a time. It stops after five consecutive titles without a download. A fresh install shows a two-step setup: add a provider, scan the library.
   - **Automatic retries** lists unsuccessful searches by title and season. Select a file to see its last result and schedule. A completed search with no match counts toward the six-attempt limit. Provider outages and quota limits don’t count. The next automatic scan after the retry time picks the file up again. Existing attempt counts are preserved on upgrade.
   - **Queue for next check** schedules a file without spending an attempt or starting a download. You can also give all stopped files one more try together.
-- **Activity** in the top bar shows the last 30 days of subtitle checks across the library, including successful downloads. Filter by result, open a run, then choose a file to see which providers were tried. If a failed check still needs a subtitle, **Retry now** searches again immediately and **Choose subtitle** opens the picker. The original result stays in history. Open **Activity** on a title to see just that movie or series.
+- **Activity** in the top bar shows the last 30 days of subtitle checks across the library, including successful downloads. Filter by result, open a run, then choose a file to see which providers were tried. If a failed check still needs a subtitle, **Retry now** searches again immediately and **Choose…** opens the picker. The original result stays in history. Open **Activity** on a title to see just that movie or series.
 - **Settings**: providers (order, keys, connection test), library tools (scan, auto-scan schedule, parallel downloads, TMDB key, find IMDb ids, download details), backup (export/import), and appearance.
 
 Library and Missing share the **All / Movies / Series** selection and the **Rows / Banners / Posters / Overview** view across tabs and reloads. Each tab remembers its own search (`/` focuses it), sort order and filters for subtitle coverage, IMDb id, NFO and new arrivals.
+
+In any view, **Fetch** searches automatically for an incomplete movie or series. For movies, **Choose…** opens the subtitle picker instead. For series, open the title and choose a subtitle for a specific episode.
 
 The card views take their artwork from the media folder itself — `poster.*` and `backdrop.*` files sitting next to the video, no NFO or online metadata needed. Titles without usable art get a fallback tile (initials on a colour derived from the title), and card images load lazily and fade in as they scroll into view.
 
 Opening a title shows its seasons and episodes, lets you fetch, pick a specific subtitle from every provider, preview or delete a subtitle, set the IMDb id, and see NFO details and artwork.
 
-Automatic searches try the episode number with each provider first. If none succeeds and OpenSubtitles found no match, the app can check its episode guide for a different number. The series IMDb ID must match and the episode title must occur exactly once in the guide. This fallback skips multi-episode videos and never renames your files. For other numbering schemes or cuts, use **Choose subtitle** and search by hand.
+Automatic searches try the episode number with each provider first. If none succeeds and OpenSubtitles found no match, the app can check its episode guide for a different number. The series IMDb ID must match and the episode title must occur exactly once in the guide. This fallback skips multi-episode videos and never renames your files. For other numbering schemes or cuts, use **Choose…** and search by hand.
 
 Incomplete series show a single coverage bar in Library and Missing. Open a series to see coverage by season and tap a segment to jump to that season. When the segments would be too small to tap, the bar shows overall coverage instead. Select the missing count to see only episodes without subtitles, then **Show all episodes** to return to the full list.
 

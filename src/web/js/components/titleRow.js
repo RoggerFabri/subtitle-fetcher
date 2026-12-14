@@ -27,20 +27,32 @@ function newMarker(m) {
   return '';
 }
 
-// One row of the Missing and Library lists. Pure: returns HTML. `mark` is an
-// extra class the caller appends to the row (the Missing screen's queue marks).
-export function titleRow(m, { action = true, showNew = true, secondary = '', mark = '' } = {}) {
+// Both screens offer the same actions in every layout. Keep the buttons
+// outside the title link, and preserve the rows' action column when empty.
+export function titleActions(m, context) {
+  const row = context === 'row';
+  const actionsClass = row ? 'title-row-actions' : 'view-card-actions';
+  if (m.status === 'complete') return row ? `<div class="${actionsClass}"></div>` : '';
+  const choose = m.type === 'movie'
+    ? `<button type="button" class="button button--small button--quiet" aria-label="Choose subtitle" data-action="title.choose-movie" data-id="${m.id}">Choose…</button>`
+    : '';
+  return `<div class="${actionsClass}">
+    <button type="button" class="button button--small${row ? ' row-fetch' : ''}" data-action="fetch-title" data-id="${m.id}">Fetch</button>
+    ${choose}
+  </div>`;
+}
+
+// One row of the Missing and Library lists. `mark` is the Missing screen's
+// optional queue mark.
+export function titleRow(m, { mark = '' } = {}) {
   const isSeries = m.type === 'series';
   const year = isSeries && m.year ? ` <span class="title-year">${esc(m.year)}</span>` : '';
-  const button = action && m.status !== 'complete'
-    ? `<button type="button" class="button row-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
-    : '';
   return `<article class="title-row${mark ? ` ${mark}` : ''}" data-id="${m.id}">
   <div class="title-row-main">
     <a class="title-row-link" href="#/title/${m.id}">${esc(m.name)}${year}</a>
-    <p class="title-row-meta"><span>${isSeries ? 'Series' : 'Movie'}</span><span>${coverageLabel(m)}</span>${showNew ? newMarker(m) : ''}</p>
+    <p class="title-row-meta"><span>${isSeries ? 'Series' : 'Movie'}</span><span>${coverageLabel(m)}</span>${newMarker(m)}</p>
   </div>
   ${captionStrip(m)}
-  <div class="title-row-actions">${button}${secondary}</div>
+  ${titleActions(m, 'row')}
 </article>`;
 }

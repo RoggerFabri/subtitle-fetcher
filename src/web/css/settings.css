@@ -70,10 +70,10 @@
   font-size: var(--fs-14);
   font-weight: 600;
 }
-.screen-settings .set-provider-name {
-  margin-right: auto;
-  font-size: var(--fs-16);
-  font-weight: 700;
+.screen-settings .set-provider-name { margin-right: auto; }
+.screen-settings :is(.set-provider-name, .set-tools-title) {
+  font-size: var(--fs-18);
+  font-weight: 600;
 }
 .screen-settings .set-provider-order { display: flex; }
 
@@ -160,13 +160,15 @@
   color: var(--dim);
   font-size: var(--fs-14);
 }
+.screen-settings .set-row .button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: var(--lh-tight);
+}
 .screen-settings .set-workers { max-width: 120px; }
 
 .screen-settings .set-tools { display: grid; gap: var(--s-2); }
-.screen-settings .set-tools-title {
-  font-size: var(--fs-16);
-  font-weight: 700;
-}
 
 /* Appearance: theme picker cards. Swatch colours arrive as inline custom
    properties (theme data, not styling); everything else is tokens. */
@@ -214,6 +216,9 @@
 .screen-settings .theme-swatch-caps span { flex: 1; height: 6px; border-radius: 3px; background: var(--cap); }
 
 /* Unsaved-changes bar: fixed at the bottom, above the tab bar on phone. */
+body:has(.screen-settings .set-dirty:not([hidden])) {
+  --toast-clearance: calc(1px + 2 * var(--s-3) + var(--tap));
+}
 .screen-settings .set-dirty {
   position: fixed;
   z-index: 18;
@@ -248,8 +253,7 @@
   .screen-settings .set-nav { display: none; }
   .screen-settings .set-segments { display: inline-flex; }
   .screen-settings .set-segments button {
-    flex: 1;
-    min-height: var(--tap);
+    flex: 1 0 auto;
     padding-inline: var(--s-1);
     font-size: var(--fs-14);
   }
@@ -259,4 +263,13 @@
   .screen-settings .set-dirty {
     bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   }
+}
+
+@media (max-width: 479px) {
+  body:has(.screen-settings .set-dirty:not([hidden])) {
+    /* The stacked bar has one extra line of text and a row gap. */
+    --toast-clearance: calc(1px + 2 * var(--s-3) + var(--tap) + var(--s-2) + var(--fs-16) * var(--lh-body));
+  }
+  .screen-settings .set-dirty { flex-direction: column; align-items: flex-start; gap: var(--s-2); }
+  .screen-settings .set-dirty-actions { align-self: flex-end; }
 }

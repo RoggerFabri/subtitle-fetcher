@@ -38,22 +38,19 @@ test('bannersHTML ships an art slot per card that hydration can fill late', () =
   assert.match(html, /view-card-media/);
 });
 
-test('the fetch view gets a corner Fetch button carrying the rows fetch action', () => {
-  const html = bannersHTML([MOVIE, SERIES], { actions: 'fetch' });
-  assert.match(html, /data-action="fetch-title" data-id="31"/, 'movie uses the same handler id the rows list uses');
-  assert.match(html, /data-action="fetch-title" data-id="32"/);
-  assert.match(html, /view-card-fetch/);
+test('incomplete banners offer Fetch and only movies offer Choose, outside the title link', () => {
+  const movie = bannersHTML([MOVIE]);
+  assert.match(movie, /<\/a>[\s\S]*<button [^>]*data-action="fetch-title" data-id="31">Fetch<\/button>/);
+  assert.match(movie, /<\/a>[\s\S]*<button [^>]*aria-label="Choose subtitle"[^>]*data-action="title\.choose-movie" data-id="31">Choose…<\/button>/);
+
+  const series = bannersHTML([SERIES], { markFor: () => 'is-fetching' });
+  assert.match(series, /data-action="fetch-title" data-id="32"/);
+  assert.doesNotMatch(series, /title\.choose-movie/);
 });
 
-test('the library view (no actions) gets no fetch buttons', () => {
-  const html = bannersHTML([MOVIE, SERIES]);
-  assert.doesNotMatch(html, /fetch-title/);
-  assert.doesNotMatch(html, /view-card-fetch/);
-});
-
-test('a complete title gets no fetch button even in the fetch view', () => {
-  const html = bannersHTML([COMPLETE], { actions: 'fetch' });
-  assert.doesNotMatch(html, /fetch-title/);
+test('complete banners offer neither subtitle action', () => {
+  const html = bannersHTML([COMPLETE]);
+  assert.doesNotMatch(html, /fetch-title|title\.choose-movie/);
   assert.match(html, /Amber Static/, 'the card still renders');
 });
 

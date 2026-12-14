@@ -6,20 +6,13 @@
 // it has neither.
 
 import { esc } from '../../utils.js';
-import { coverageLabel } from '../../components/titleRow.js';
+import { coverageLabel, titleActions } from '../../components/titleRow.js';
 import { captionStrip } from '../../components/captionStrip.js';
 import { artURL, fallbackTile, pumpArt } from './kit.js';
 
-// One card. The Fetch button (only in the Missing screen's fetch view, and
-// never for a complete title — same rule as the rows list and posters) sits
-// OUTSIDE the link: a button inside an <a> is invalid and steals the click.
-function cardHTML(m, opts) {
+function cardHTML(m, mark) {
   const year = m.year ? ` · ${esc(m.year)}` : '';
   const type = m.type === 'series' ? 'Series' : 'Movie';
-  const fetch = opts?.actions === 'fetch' && m.status !== 'complete'
-    ? `<button type="button" class="button button--small button--primary view-card-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
-    : '';
-  const mark = opts?.markFor?.(m) || '';
   return `<article class="view-card view-card--banner${mark ? ` ${mark}` : ''}" data-id="${m.id}">
   <a class="view-card-link" href="#/title/${m.id}">
     <div class="view-card-media"><img alt="" data-art="${m.id}"></div>
@@ -27,13 +20,13 @@ function cardHTML(m, opts) {
     <div class="view-card-meta">${type}${year} · ${coverageLabel(m)}</div>
     ${captionStrip(m)}
   </a>
-  ${fetch}
+  ${titleActions(m)}
 </article>`;
 }
 
-export function bannersHTML(items, opts = {}) {
+export function bannersHTML(items, { markFor } = {}) {
   if (!items.length) return '';
-  return `<div class="view-grid view-grid--banners">${items.map(m => cardHTML(m, opts)).join('')}</div>`;
+  return `<div class="view-grid view-grid--banners">${items.map(m => cardHTML(m, markFor?.(m))).join('')}</div>`;
 }
 
 // Fill every card's art slot once its backdrop resolves (artURL falls back

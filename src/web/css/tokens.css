@@ -38,6 +38,7 @@
   --font: 'Atkinson Hyperlegible Next', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --fs-14: 0.875rem;
   --fs-16: 1rem;
+  --fs-18: 1.125rem;
   --fs-20: 1.25rem;
   --fs-25: 1.5625rem;
   --lh-body: 1.5;
@@ -62,6 +63,9 @@
   --tabbar-h: 64px;
   --panel-w: min(41vw, 560px);
   --tap: 44px;
+  --compact-control: 32px;
+  --icon-control: 40px;
+  --segment-control: 38px;
 
   /* Motion */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -74,5 +78,13 @@
   :root {
     --gutter: var(--s-4);
     --topbar-h: 52px;
+  }
+}
+
+@media (max-width: 719px), (pointer: coarse) {
+  :root {
+    --compact-control: var(--tap);
+    --icon-control: var(--tap);
+    --segment-control: var(--tap);
   }
 }

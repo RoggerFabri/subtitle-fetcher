@@ -18,22 +18,28 @@ dialog.sheet--full .title-view {
 
 /* ---------- Header ---------- */
 
+/* Title, Activity and Automatic retries share the same control and title line. */
+.panel-heading {
+  display: flex; align-items: center; gap: var(--s-2);
+  min-height: calc(var(--tap) + 2 * var(--s-2));
+  padding-block: var(--s-2);
+}
+.panel-heading > button { flex: none; }
+.panel-heading > h2 {
+  flex: 1; min-width: 0; overflow-wrap: anywhere;
+  font-size: var(--fs-20); font-weight: 700;
+}
+.title-panel .panel-heading { margin-inline: calc(var(--s-4) - var(--gutter)); }
+.title-panel .tv-head { margin-inline: 0; }
+
 /* Only this row sticks. Keep it a direct child of the full scrolling view. */
 .tv-head {
   position: sticky; top: 0; z-index: 1;
-  display: flex; align-items: center; gap: var(--s-2);
-  padding-block: max(var(--s-2), env(safe-area-inset-top)) var(--s-2);
+  padding-top: max(var(--s-2), env(safe-area-inset-top));
   background: var(--seat);
 }
-.tv-head button { flex: none; }
 .tv-head .button { padding-inline: var(--s-3); }
 .tv-status { font-size: var(--fs-14); }
-.tv-name {
-  flex: 1; min-width: 0;
-  font-size: var(--fs-25); font-weight: 700;
-  line-height: var(--lh-tight); letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-}
 .tv-meta {
   display: flex; flex-wrap: wrap; gap: 0 var(--s-3);
   color: var(--dim); font-size: var(--fs-14);
@@ -61,14 +67,12 @@ dialog.sheet--full .title-view {
 .tv-section:not(.missing-only) [data-action="title.show-all"],
 .tv-section.missing-only :is(.tv-season.is-complete, .tv-file.is-have) { display: none; }
 @media (max-width: 719px) {
-  .tv-name { font-size: var(--fs-20); }
   .tv-section { gap: var(--s-2); }
 }
 
 /* ---------- Sections ---------- */
 
 .tv-section { display: grid; gap: var(--s-3); align-content: start; }
-.tv-section h3 { font-size: var(--fs-16); font-weight: 700; }
 .tv-section p { max-width: none; }
 
 /* ---------- Rows card ---------- */
@@ -157,7 +161,6 @@ details[open] > summary > .tv-chev { transform: rotate(90deg); }
      the name and .srt row join one ellipsized line, actions stay right. */
   .tv-file-main { display: flex; align-items: baseline; gap: 0; }
   .tv-file-main .tv-file-sub::before { content: '· '; }
-  .title-view .button--small { min-height: var(--tap); }
   .tv-season-head { min-height: var(--tap); }
   .tv-raw summary { min-height: var(--tap); }
 }

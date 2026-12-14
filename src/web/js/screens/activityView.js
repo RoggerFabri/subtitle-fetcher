@@ -42,9 +42,9 @@ export function groupRuns(rows, filter, mediaId) {
 
 export function activityHeader(run, filter) {
   const label = run ? 'Back to activity' : 'Close activity';
-  return `<div class="av-heading"><button class="icon-button" data-action="activity.back" aria-label="${label}">${icon(run ? 'back' : 'close')}</button>
+  return `<div class="panel-heading av-heading"><button class="icon-button" data-action="activity.back" aria-label="${label}">${icon(run ? 'back' : 'close')}</button>
     <h2 id="activity-heading">${run ? sources[run.source] : 'Activity'}</h2>${run ? '' : '<small>Last 30 days</small>'}</div>
-    ${run ? '' : `<div class="av-filters" role="group" aria-label="Final result">
+    ${run ? '' : `<div class="segmented av-filters" role="group" aria-label="Final result">
       ${Object.entries(filters).map(([key, text]) => `<button data-action="activity.filter" data-filter="${key}" aria-pressed="${filter === key}">${text}</button>`).join('')}
     </div>`}`;
 }
@@ -160,7 +160,7 @@ function actionsHTML(file, match) {
   if (match.status === 'ok') {
     return `<div class="av-actions">
       <button class="button button--primary" data-action="activity.retry" data-file="${match.file.id}" data-id="${file.media_id}">Retry now</button>
-      <button class="button button--quiet" data-action="activity.choose" data-file="${match.file.id}" data-id="${file.media_id}">Choose subtitle</button>
+      <button class="button button--quiet" data-action="activity.choose" data-file="${match.file.id}" data-id="${file.media_id}" aria-label="Choose subtitle">Choose…</button>
     </div>`;
   }
   return `<p class="av-note" role="status">${notes[match.status] || ''}</p>`;

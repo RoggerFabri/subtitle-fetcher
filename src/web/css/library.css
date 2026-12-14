@@ -1,12 +1,16 @@
 /* Library screen and the shared Library/Missing toolbar and filter sheet. */
 
 /* ---------- Heading ---------- */
-.screen-library .lib-head { margin-bottom: var(--s-5); }
-.screen-library .lib-headline {
-  display: flex; align-items: center; justify-content: space-between;
-  gap: var(--s-3); margin-bottom: var(--s-1);
+.page-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  margin-bottom: var(--s-5);
 }
-.screen-library .lib-summary { color: var(--dim); }
+.page-header h1 { min-height: var(--tap); display: flex; align-items: center; }
+.page-summary { grid-column: 1 / -1; }
+.page-action { min-width: 9rem; }
 
 /* ---------- New-content banner ---------- */
 .screen-library .lib-new {
@@ -47,16 +51,8 @@
 }
 .title-toolbar-clear {
   position: absolute; right: var(--s-1); top: 50%; translate: 0 -50%;
-  width: 36px; height: 36px;
 }
 .title-toolbar-clear .icon { width: 16px; height: 16px; color: var(--dim); }
-.title-toolbar-badge {
-  display: inline-flex; align-items: center; justify-content: center;
-  min-width: 20px; height: 20px; padding: 0 6px;
-  border-radius: var(--radius);
-  background: var(--caption); color: var(--auditorium);
-  font-size: var(--fs-14); font-weight: 700;
-}
 
 /* ---------- Active-filter chips ---------- */
 .title-toolbar-chips {
@@ -107,7 +103,6 @@
   #filters-dialog .lib-option { min-height: var(--tap); }
   .title-toolbar .segmented button { min-width: var(--tap); min-height: var(--tap); }
   .title-toolbar-chip { min-height: var(--tap); padding-right: var(--s-3); }
-  .title-toolbar-clear { width: var(--tap); height: var(--tap); }
   /* Banner: text on top, the two buttons on a row below. */
   .screen-library .lib-new { flex-direction: column; align-items: stretch; }
   .screen-library .lib-new-actions { width: 100%; }

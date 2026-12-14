@@ -1,14 +1,3 @@
-.screen-missing .missing-hero {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  margin-bottom: var(--s-4);
-}
-
-.missing-hero .button { min-width: 90px; }
-.missing-hero p { margin-top: var(--s-1); }
-
 /* First-run checklist: numbered steps, hairline-separated, check when done. */
 .screen-missing .setup-list {
   margin: 0 0 var(--s-5);
@@ -49,19 +38,3 @@
 }
 
 .screen-missing .setup-label { flex: 1; min-width: 0; }
-
-@media (max-width: 719px) {
-  .screen-missing { padding-top: var(--s-4); }
-}
-
-@media (min-width: 720px) {
-  /* Movie rows carry a second button next to Fetch; a fixed action column
-     keeps caption strips of movies and series lined up. */
-  .screen-missing .title-row { grid-template-columns: minmax(0, 1fr) 200px 240px; }
-}
-@media (min-width: 1024px) and (max-width: 1300px) {
-  :is(.has-panel, .has-activity, .has-retries) .screen-missing .title-row {
-    grid-template-columns: minmax(0, 1fr) 120px auto;
-    gap: var(--s-2);
-  }
-}

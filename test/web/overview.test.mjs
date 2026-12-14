@@ -39,27 +39,24 @@ test('overviewHTML shows the added date right-aligned, and hides it when unknown
   assert.doesNotMatch(html.split('Winter Logic')[1] || '', /view-card-added/, 'no date element without last_added');
 });
 
-test('the fetch view gets a corner Fetch button carrying the rows fetch action', () => {
-  const html = overviewHTML([MOVIE, SERIES], { actions: 'fetch' });
-  assert.match(html, /data-action="fetch-title" data-id="31"/, 'movie uses the same handler id the rows list uses');
-  assert.match(html, /data-action="fetch-title" data-id="32"/);
-  assert.match(html, /view-card-fetch/);
+test('incomplete overview rows offer Fetch and only movies offer Choose, outside the title link', () => {
+  const movie = overviewHTML([MOVIE]);
+  assert.match(movie, /<\/a>[\s\S]*<button [^>]*data-action="fetch-title" data-id="31">Fetch<\/button>/);
+  assert.match(movie, /<\/a>[\s\S]*<button [^>]*aria-label="Choose subtitle"[^>]*data-action="title\.choose-movie" data-id="31">Choose…<\/button>/);
+
+  const series = overviewHTML([SERIES], { markFor: () => 'is-fetching' });
+  assert.match(series, /data-action="fetch-title" data-id="32"/);
+  assert.doesNotMatch(series, /title\.choose-movie/);
 });
 
-test('the library view (no actions) gets no fetch buttons', () => {
-  const html = overviewHTML([MOVIE, SERIES]);
-  assert.doesNotMatch(html, /fetch-title/);
-  assert.doesNotMatch(html, /view-card-fetch/);
-});
-
-test('a complete title gets no fetch button even in the fetch view', () => {
-  const html = overviewHTML([COMPLETE], { actions: 'fetch' });
-  assert.doesNotMatch(html, /fetch-title/);
+test('complete overview rows offer neither subtitle action', () => {
+  const html = overviewHTML([COMPLETE]);
+  assert.doesNotMatch(html, /fetch-title|title\.choose-movie/);
   assert.match(html, /Winter Logic/, 'the row still renders');
 });
 
 test('overviewHTML invents no plot, quality or size columns', () => {
-  const html = overviewHTML([MOVIE, SERIES], { actions: 'fetch' });
+  const html = overviewHTML([MOVIE, SERIES]);
   assert.doesNotMatch(html, /plot/i);
   assert.doesNotMatch(html, /quality/i);
   assert.doesNotMatch(html, /size/i);

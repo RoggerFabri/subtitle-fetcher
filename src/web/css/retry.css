@@ -1,5 +1,5 @@
 /* Automatic retries shares Missing's space on desktop, not its scroll. */
-.retry-entry, .retry-head, .retry-title, .retry-season > summary, .retry-file {
+.retry-entry, #retry-detail .retry-head, .retry-title, .retry-season > summary, .retry-file {
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -27,12 +27,8 @@ details[open] > .retry-title b { color: var(--caption); }
   position: sticky;
   top: 0;
   z-index: 1;
-  padding-block: var(--s-2);
-  margin-inline: calc(var(--s-4) - var(--gutter));
-  gap: var(--s-2);
   background: var(--retry-bg);
 }
-.retry-panel .icon-button { flex: none; }
 .retry-schedule, .retry-stopped { padding-block: var(--s-3) var(--s-4); border-bottom: 1px solid var(--aisle); }
 .retry-schedule strong { color: var(--projector); font-weight: 600; }
 .retry-stopped .button { margin-top: var(--s-3); }
@@ -82,7 +78,6 @@ details[open] > .retry-title b { color: var(--caption); }
 }
 @media (max-width: 719px) {
   .retry-panel { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
-  .retry-panel > .retry-head h2 { font-size: var(--fs-20); }
   .retry-entry, .retry-title, .retry-file { gap: var(--s-2); }
   .retry-cover { width: 38px; }
   .retry-season { margin-left: var(--s-1); }

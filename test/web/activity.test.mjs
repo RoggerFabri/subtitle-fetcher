@@ -85,7 +85,7 @@ test('failed details offer Retry and Choose with live ids; successes stay read-o
   for (const outcome of ['none', 'error']) {
     const html = resultHTML({ ...file, outcome, id: 8 }, ok);
     assert.match(html, /data-action="activity\.retry" data-file="99" data-id="1"[^>]*>Retry now</);
-    assert.match(html, /data-action="activity\.choose" data-file="99" data-id="1"[^>]*>Choose subtitle</);
+    assert.match(html, /data-action="activity\.choose" data-file="99" data-id="1"[^>]*aria-label="Choose subtitle"/);
     assert.match(html, /button--primary/);
   }
   assert.doesNotMatch(resultHTML(file, ok), /activity\.retry/); // downloaded: no controls

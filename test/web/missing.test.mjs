@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { missingHeader, marksFor, quotaNote } from '../../src/web/js/screens/missing.js';
+import { marksFor, quotaNote } from '../../src/web/js/screens/missing.js';
 
 // The fetch-all confirm used to claim "Other providers have no daily limit" —
 // false since subdl and wyzie both impose daily request quotas, and the claim
@@ -30,15 +30,4 @@ test('marksFor: everything in flight leaves queued empty', () => {
   const { queued, active } = marksFor([5, 6], [], [5, 6]);
   assert.deepEqual([...queued], []);
   assert.deepEqual([...active], [5, 6]);
-});
-
-test('Missing offers a library-wide fetch only while files need subtitles; retries stay reachable', () => {
-  const waiting = missingHeader(5);
-  assert.match(waiting, /5 files need subtitles/);
-  assert.match(waiting, /data-action="missing\.fetch-all"[^>]*>Fetch all<\/button>/);
-  const complete = missingHeader(0);
-  assert.doesNotMatch(complete, /missing\.fetch-all/);
-  for (const html of [waiting, complete]) {
-    assert.match(html, /href="#\/retry"[^>]*>[\s\S]*Automatic retries/);
-  }
 });

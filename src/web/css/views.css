@@ -109,8 +109,12 @@
 /* Banners: 5:1 strips read best wide, so the columns start wider. */
 .view-grid--banners { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 
-/* Overview: one full-width row per title, stacked tight. */
-.view-grid--overview { grid-template-columns: 1fr; row-gap: var(--s-2); }
+/* Overview rows adapt to the available space, including beside a side panel. */
+.view-grid--overview {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--s-2);
+  container-type: inline-size;
+}
 
 /* ---------- Captions ---------- */
 
@@ -157,54 +161,37 @@
 
 .view-card--overview .view-card-body { display: grid; gap: 0.15rem; min-width: 0; }
 
-/* ---------- Corner fetch button ---------- */
+/* ---------- Title actions ---------- */
 
-.view-card { position: relative; }
+/* Keep actions in flow and visible, leaving the artwork and link unobscured. */
+.view-card-actions { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+:is(.view-card--poster, .view-card--banner) .view-card-actions { margin-top: auto; }
+.view-card--overview .view-card-actions { flex: none; justify-content: flex-end; }
 
-.view-card-fetch {
-  position: absolute;
-  top: var(--s-2);
-  right: var(--s-2);
-  z-index: 1;
-  /* Filled primary (button--primary in the markup) with a subtle shadow so
-     the revealed button reads at a glance; the shadow rides the opacity
-     reveal, so fine pointers only see it once the button does. */
-  box-shadow: 0 2px 6px var(--scrim);
-}
-
-/* The overview row keeps its added date at the right edge, so its Fetch
-   button joins the row instead of covering the date. */
-.view-card--overview .view-card-fetch { position: static; flex: none; }
-
-/* Pointer devices hide the button until hover or keyboard focus; touch
-   devices keep it always visible (spec: the primary action survives the
-   view change). */
-@media (hover: hover) and (pointer: fine) {
-  .view-card-fetch { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
-  .view-card:hover .view-card-fetch,
-  .view-card:focus-within .view-card-fetch,
-  .view-card-fetch:focus-visible { opacity: 1; pointer-events: auto; }
-}
-
-/* ---------- Phone ---------- */
-
-@media (max-width: 700px) {
-  .view-grid { gap: var(--s-3); }
-
-  .view-grid--posters { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
-
-  /* One banner per row: a 5:1 strip stays legible at full width. */
-  .view-grid--banners { grid-template-columns: 1fr; }
-
-  /* Overview rows reflow: smaller thumb, name and meta beside it, the
-     added date under the name — clear of the Fetch button, which stays
-     at the row's end. */
+/* Let the date move below the caption before narrowing the title. */
+@container (max-width: 550px) {
   .view-card--overview { gap: var(--s-2); }
   .view-card--overview .view-card-link {
     grid-template-columns: auto minmax(0, 1fr);
     column-gap: var(--s-2);
     row-gap: 0.15rem;
   }
-  .view-card--overview .view-card-media { width: 2.75rem; }
+  .view-card--overview .view-card-media { width: 2.75rem; grid-row: span 2; }
   .view-card--overview .view-card-added { grid-column: 2; }
+}
+
+@container (max-width: 430px) {
+  .view-card--overview { flex-direction: column; align-items: stretch; }
+}
+
+/* ---------- Phone ---------- */
+
+@media (max-width: 719px) {
+  .view-grid { gap: var(--s-3); }
+
+  .view-grid--posters { grid-template-columns: repeat(auto-fill, minmax(min(100%, 135px), 1fr)); }
+  .view-card--poster .view-card-actions .button { padding-inline: var(--s-2); }
+
+  /* One banner per row: a 5:1 strip stays legible at full width. */
+  .view-grid--banners { grid-template-columns: minmax(0, 1fr); }
 }

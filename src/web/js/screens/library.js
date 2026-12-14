@@ -9,7 +9,8 @@ import { summarize, refreshReport } from '../data.js';
 import { registerActions } from '../actions.js';
 import { startScan, isScanning } from '../scan.js';
 import { apiMarkSeen } from '../api.js';
-import { toast, setBusy, fmt, plural } from '../utils.js';
+import { toast, setBusy, plural } from '../utils.js';
+import { pageHeader, updatePageAction } from '../components/pageHeader.js';
 import { mountTitleToolbar } from '../components/titleToolbar.js';
 import { currentView } from '../components/viewSwitcher.js';
 import { createLazyGrid } from './views/lazyGrid.js';
@@ -40,7 +41,6 @@ function listHTML(visible) {
   if (!state.media.some(m => m.total_count)) {
     return `<div class="title-results-empty">
       <p>No titles yet. Scan your library to find your movies and series.</p>
-      <button type="button" class="button button--primary" data-action="library.scan">Scan library</button>
     </div>`;
   }
   if (!visible.length) {
@@ -54,15 +54,9 @@ function listHTML(visible) {
 
 function buildShell() {
   root.innerHTML = `
-    <div class="lib-head">
-      <div class="lib-headline">
-        <h1>Library</h1>
-        <button type="button" class="button" data-action="library.scan">Scan library</button>
-      </div>
-      <p class="lib-summary num"></p>
-    </div>
-    <div class="lib-banner"></div>
+    ${pageHeader('Library', 'library.scan')}
     <div data-toolbar></div>
+    <div class="lib-banner"></div>
     <div class="lib-list"></div>`;
   toolbar = mountTitleToolbar(root.querySelector('[data-toolbar]'), 'library', refresh);
 }
@@ -70,8 +64,8 @@ function buildShell() {
 function refresh() {
   if (!toolbar) return;
   const s = summarize(state.media);
-  root.querySelector('.lib-summary').textContent =
-    `${fmt(s.titles)} titles, ${fmt(s.files)} files, ${s.coverage}% with subtitles`;
+  root.querySelector('.page-summary').textContent =
+    `${plural(s.titles, 'title', 'titles')}, ${plural(s.files, 'file', 'files')}, ${s.coverage}% with subtitles`;
   root.querySelector('.lib-banner').innerHTML = bannerHTML();
   const listEl = root.querySelector('.lib-list');
   const visible = toolbar.visible();
@@ -93,13 +87,13 @@ function refresh() {
   } else {
     listEl.innerHTML = listHTML(visible);
   }
-  updateScanButtons();
+  updateScanButton();
   applyBusy(root);
 }
 
-function updateScanButtons() {
+function updateScanButton() {
   if (!toolbar) return;
-  for (const el of root.querySelectorAll('[data-action="library.scan"]')) setBusy(el, isScanning());
+  updatePageAction(root.querySelector('.page-action'), 'Scan library', 'Scanning…', isScanning());
 }
 
 // ---------- Lifecycle ----------
@@ -108,7 +102,7 @@ export function mount(el) {
   root = el;
   offs = [
     on('busy', () => applyBusy(root)),
-    on('scan', updateScanButtons),
+    on('scan', updateScanButton),
   ];
   render();
 }

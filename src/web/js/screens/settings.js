@@ -9,6 +9,7 @@ import { loadAll } from '../data.js';
 import { startScan, isScanning } from '../scan.js';
 import { setStatus, clearStatus } from '../status.js';
 import { confirmDialog } from '../components/dialog.js';
+import { updatePageAction } from '../components/pageHeader.js';
 import { navigate } from '../router.js';
 import { esc, toast, setBusy, fmt } from '../utils.js';
 import { icon } from '../icons.js';
@@ -38,6 +39,7 @@ let section = 'providers';
 let draft = null;       // editable copy of state.settings; kept across sections
 let dirty = false;
 let built = false;
+let scanPending = false;
 let generation = 0;     // bumped on unmount; long-running loops stop when it changes
 let testResults = {};   // provider test outcomes keyed by name; survives re-renders
 
@@ -70,6 +72,7 @@ function renderAll() {
         <button type="button" class="button button--primary" data-action="settings.save">Save changes</button>
       </span>
     </div>`;
+  refreshScanAction();
 }
 
 function sectionHTML() {
@@ -146,7 +149,7 @@ function libraryHTML() {
   return `
     <div class="set-row">
       <p class="set-row-help">Looks for new and removed files. Downloads nothing.</p>
-      <button type="button" class="button" data-action="settings.scan"${isScanning() ? ' disabled' : ''}>Scan library now</button>
+      <button type="button" class="button button--primary page-action" data-action="settings.scan">Scan library</button>
     </div>
     <label class="field set-field">
       <span class="field-label">Auto-scan</span>
@@ -196,11 +199,15 @@ function backupHTML() {
     <p class="set-test-result" data-import-result role="status"></p>`;
 }
 
+function refreshScanAction() {
+  const button = root?.querySelector('[data-action="settings.scan"]');
+  if (button) updatePageAction(button, 'Scan library', 'Scanning…', scanPending || isScanning());
+}
+
 // Bits that depend on data the draft does not own: scan state, TMDB hint.
 function refreshDerived() {
   if (!root) return;
-  const scanBtn = root.querySelector('[data-action="settings.scan"]');
-  if (scanBtn) scanBtn.disabled = isScanning();
+  refreshScanAction();
   const tm = tmdbState();
   const bf = root.querySelector('[data-action="settings.backfill"]');
   if (bf) bf.disabled = !tm.saved;
@@ -386,7 +393,16 @@ registerActions({
       setBusy(el, false);
     }
   },
-  'settings.scan': () => startScan(),
+  'settings.scan': async () => {
+    scanPending = true;
+    refreshScanAction();
+    try {
+      await startScan();
+    } finally {
+      scanPending = false;
+      refreshScanAction();
+    }
+  },
   'settings.imdb': (el) => runImdb(el),
   'settings.backfill': (el) => runBackfill(el),
   'settings.export': () => exportSettings(),
@@ -418,7 +434,7 @@ function wireRoot() {
 export function mount(el, params) {
   root = el;
   section = SECTIONS.some(s => s.id === params?.section) ? params.section : 'providers';
-  offs = [on('data', update), on('scan', refreshDerived)];
+  offs = [on('data', update), on('scan', refreshScanAction)];
   wireRoot();
   document.addEventListener('click', onDocClick, true);
   update();

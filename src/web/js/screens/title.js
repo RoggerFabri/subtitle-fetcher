@@ -98,7 +98,7 @@ function headHTML(m, isSeries, groups, fresh) {
   if (!strip) meta.push(`<span>${coverageLabel(m)}</span>`);
   const fetch = m.status === 'complete' ? ''
     : `<button type="button" class="button button--primary" data-action="fetch-title" data-id="${m.id}">Fetch</button>`;
-  return `<header class="tv-head">
+  return `<header class="panel-heading tv-head">
     <button type="button" class="icon-button tv-close" data-action="title.close" aria-label="Close title details">${icon('close')}</button>
     <h2 class="tv-name">${esc(m.name)}</h2>
     ${fetch}
@@ -557,6 +557,21 @@ registerActions({
   'title.missing': () => jumpToEpisodes(true),
   'title.show-all': () => jumpToEpisodes(false),
   'title.choose': (el) => openPicker(Number(el.dataset.file), Number(el.dataset.id)),
+  'title.choose-movie': async (el) => {
+    const id = Number(el.dataset.id);
+    setBusy(el, true);
+    try {
+      const files = await loadFiles(id);
+      if (!el.isConnected) return;
+      const file = files.find(f => !f.has_subtitle);
+      if (file) openPicker(file.id, id);
+      else toast(files.length ? 'Every file has subtitles.' : 'No files found for this title.');
+    } catch (err) {
+      toast(`Couldn't load files. ${err?.message || ''}`.trim(), { type: 'error' });
+    } finally {
+      setBusy(el, false);
+    }
+  },
   'title.preview': (el) => openPreview(Number(el.dataset.file), el.dataset.name || ''),
   'title.delete': (el) => deleteSubtitle(el),
   'title.imdb': (el) => openImdbPicker(Number(el.dataset.id)),

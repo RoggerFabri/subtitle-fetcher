@@ -36,7 +36,7 @@ export function debounce(fn, ms) {
   };
 }
 
-// Busy buttons keep their label; CSS draws the spinner from .is-busy.
+// Keep the accessible name intact; CSS or the caller provides visual feedback.
 export function setBusy(button, busy) {
   if (!button) return;
   button.disabled = busy;

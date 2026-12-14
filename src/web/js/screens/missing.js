@@ -1,19 +1,20 @@
 // The Missing screen: a first-run checklist until a provider is set and the
-// library has been scanned, then the hero count with a fetch-all queue over the
+// library has been scanned, then the missing count with a fetch-all queue over the
 // incomplete titles. The queue lives at module level so navigating away and
 // back shows it still running.
 import { state } from '../state.js';
 import { on } from '../events.js';
 import { titleRow } from '../components/titleRow.js';
 import { applyBusy, fetchTitle } from '../fetching.js';
-import { loadFiles, summarize } from '../data.js';
+import { summarize } from '../data.js';
+import { pageHeader, updatePageAction } from '../components/pageHeader.js';
 import { registerActions } from '../actions.js';
 import { setStatus, clearStatus } from '../status.js';
-import { startScan } from '../scan.js';
+import { startScan, isScanning } from '../scan.js';
 import { navigate } from '../router.js';
 import { confirmDialog } from '../components/dialog.js';
 import { apiTestProvider } from '../api.js';
-import { toast, setBusy, fmt } from '../utils.js';
+import { toast, fmt, plural } from '../utils.js';
 import { setupSteps } from './setup.js';
 import { retryEntry, refreshRetries, clearRetries } from './retry.js';
 import { createQueue, queueStatusText } from '../queue.js';
@@ -80,23 +81,14 @@ function renderQueueStatus() {
   });
 }
 
-function rowHtml(m, mark = '') {
-  if (m.type === 'series') return titleRow(m, { mark });
-  // Movies get a secondary Choose… next to Fetch, for picking a subtitle by hand.
-  const choose = `<button type="button" class="button button--quiet" data-action="missing.choose" data-id="${m.id}">Choose…</button>`;
-  return titleRow(m, { secondary: choose, mark });
-}
-
-// The list area for the current view. Posters, banners and overview get the
-// fetch-action grids; every other view gets the rows list. While a queue runs,
-// each row/card carries is-fetching (in flight) or is-queued (waiting).
+// Queue marks follow each title across layout changes.
 function listView(items, marks) {
   const view = currentView();
   const markFor = (m) => (marks.active.has(m.id) ? 'is-fetching' : marks.queued.has(m.id) ? 'is-queued' : '');
-  if (view === 'posters') return postersHTML(items, { actions: 'fetch', markFor });
-  if (view === 'banners') return bannersHTML(items, { actions: 'fetch', markFor });
-  if (view === 'overview') return overviewHTML(items, { actions: 'fetch', markFor });
-  return `<div class="title-list">${items.map(m => rowHtml(m, markFor(m))).join('')}</div>`;
+  if (view === 'posters') return postersHTML(items, { markFor });
+  if (view === 'banners') return bannersHTML(items, { markFor });
+  if (view === 'overview') return overviewHTML(items, { markFor });
+  return `<div class="title-list">${items.map(m => titleRow(m, { mark: markFor(m) })).join('')}</div>`;
 }
 
 function setupList(steps) {
@@ -106,23 +98,25 @@ function setupList(steps) {
         ? '<span class="setup-check" role="img" aria-label="Done">✓</span>'
         : `<span class="setup-num" aria-hidden="true">${n}</span>`}
       <span class="setup-label">${label}</span>
-      <button type="button" class="button" data-action="${action}">${actionLabel}</button>
+      <button type="button" class="button page-action" data-action="${action}">${actionLabel}</button>
     </li>`;
   return `<h1>Set up subtitle-fetcher</h1>
     <ol class="setup-list">
       ${step(1, 'Add a subtitle provider', steps.provider, 'missing.add-provider', 'Add provider')}
-      ${step(2, 'Scan your library', steps.scanned, 'missing.scan', 'Scan now')}
+      ${step(2, 'Find movies and series', steps.scanned, 'missing.scan', 'Scan library')}
     </ol>`;
 }
 
-export function missingHeader(missingFiles) {
-  const message = missingFiles > 0
-    ? `${fmt(missingFiles)} ${missingFiles === 1 ? 'file needs' : 'files need'} subtitles`
-    : 'Every file has subtitles.';
-  return `<div class="missing-hero">
-    <div><h1>Missing</h1><p class="text-dim">${message}</p></div>
-    ${missingFiles ? `<button type="button" class="button button--primary" data-action="missing.fetch-all"${running ? ' disabled' : ''}>${running ? 'Fetching…' : 'Fetch all'}</button>` : ''}
-  </div>${retryEntry()}`;
+function updateSetupScan() {
+  const button = root.querySelector('[data-action="missing.scan"]');
+  if (button) updatePageAction(button, 'Scan library', 'Scanning…', isScanning());
+}
+
+function updateFetchAction() {
+  if (!toolbar) return;
+  const button = root.querySelector('.page-action');
+  button.hidden = !hasMissing && !running;
+  updatePageAction(button, 'Fetch all', running ? 'Fetching…' : 'Checking…', running || pending);
 }
 
 // quotaNote is the fetch-all confirm's quota sentence. SubDL and Wyzie impose
@@ -137,8 +131,9 @@ async function fetchAll() {
   const ids = incomplete(state.media).map(m => m.id);
   if (ids.length === 0) return;
   pending = true; // a second click must not open another confirm mid-await
+  updateFetchAction();
 
-  let body = `<p>This fetches subtitles for ${fmt(ids.length)} titles, two at a time. Keep this tab open until it finishes.</p>`;
+  let body = `<p>This searches ${plural(ids.length, 'incomplete title', 'incomplete titles')}, including any hidden by filters. Searches run two at a time. Keep this tab open until they finish.</p>`;
   if (state.health?.providers?.opensubtitles?.enabled) {
     // The quota line is a courtesy: any failure just leaves it out.
     try {
@@ -148,9 +143,13 @@ async function fetchAll() {
       }
     } catch { /* omit the line */ }
   }
-  const ok = await confirmDialog({ title: 'Fetch all missing subtitles?', body, confirmLabel: 'Fetch' });
+  const ok = await confirmDialog({ title: 'Fetch all missing subtitles?', body, confirmLabel: 'Fetch all' });
   pending = false;
-  if (!ok) return;
+  if (!ok) {
+    updateFetchAction();
+    root?.querySelector('.page-action')?.focus({ preventScroll: true });
+    return;
+  }
 
   running = true;
   stopping = false;
@@ -177,9 +176,9 @@ async function fetchAll() {
   if (res.stoppedReason === 'empty') {
     toast('Stopped after 5 titles in a row found nothing. A provider may be out of downloads for today.', { type: 'error' });
   } else if (res.stoppedReason === 'user') {
-    toast(`Stopped. ${fmt(res.downloaded)} subtitles downloaded.`);
+    toast(`Stopped. ${plural(res.downloaded, 'subtitle', 'subtitles')} downloaded.`);
   } else {
-    toast(`Finished. ${fmt(res.downloaded)} subtitles downloaded.`);
+    toast(`Finished. ${plural(res.downloaded, 'subtitle', 'subtitles')} downloaded.`);
   }
 }
 
@@ -188,32 +187,11 @@ registerActions({
   'missing.scan': () => startScan(),
   'missing.fetch-all': fetchAll,
   'missing.reset-filters': () => toolbar.reset(),
-  'missing.choose': async (el) => {
-    const id = Number(el.dataset.id);
-    let openPicker;
-    try {
-      ({ openPicker } = await import('../dialogs/picker.js'));
-    } catch {
-      toast('Not available yet', { type: 'info' });
-      return;
-    }
-    setBusy(el, true);
-    try {
-      const files = await loadFiles(id);
-      const file = files.find(f => !f.has_subtitle) || files[0];
-      if (file) openPicker(file.id, id);
-      else toast('No files found for this title.', { type: 'error' });
-    } catch (err) {
-      toast(`Couldn't load files. ${err?.message || ''}`.trim(), { type: 'error' });
-    } finally {
-      setBusy(el, false);
-    }
-  },
 });
 
 export function mount(el) {
   root = el;
-  offs = [on('busy', () => applyBusy(root)), on('data', refreshRetries)];
+  offs = [on('busy', () => applyBusy(root)), on('data', refreshRetries), on('scan', updateSetupScan)];
   update();
   if (state.loaded) refreshRetries();
 }
@@ -228,18 +206,23 @@ export function update() {
     root.innerHTML = steps
       ? setupList(steps) + retryEntry()
       : '<p class="lead">Loading…</p>';
+    updateSetupScan();
     applyBusy(root);
     return;
   }
   if (!toolbar) {
-    root.innerHTML = `<div data-missing-head></div>
+    root.innerHTML = `${pageHeader('Missing', 'missing.fetch-all')}
       <div data-toolbar></div>
+      ${retryEntry()}
       <div data-missing-list></div>`;
     toolbar = mountTitleToolbar(root.querySelector('[data-toolbar]'), 'missing', renderResults);
   }
   const { missingFiles } = summarize(state.media);
   hasMissing = missingFiles > 0;
-  root.querySelector('[data-missing-head]').innerHTML = missingHeader(missingFiles);
+  root.querySelector('.page-summary').textContent = hasMissing
+    ? `${plural(missingFiles, 'file needs', 'files need')} subtitles`
+    : 'Every file has subtitles.';
+  updateFetchAction();
   renderResults();
 }
 

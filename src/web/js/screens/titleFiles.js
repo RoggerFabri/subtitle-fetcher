@@ -4,21 +4,24 @@
 import { esc, episodeCode, middleTruncate } from '../utils.js';
 import { icon } from '../icons.js';
 
+function chooseButton(m, f) {
+  return `<button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}" aria-label="Choose subtitle">Choose…</button>`;
+}
+
 // The per-file buttons for episode rows: Fetch plus Choose… while missing.
 export function fileActions(m, f) {
   const sub = f.subtitle_name || '';
   if (f.has_subtitle) {
     return `<button type="button" class="button button--small button--quiet" data-action="title.preview" data-file="${f.id}" data-name="${esc(sub)}">Preview</button>
-      <button type="button" class="button button--small button--quiet" data-action="title.delete" data-file="${f.id}" data-name="${esc(sub)}">Delete</button>`;
+      <button type="button" class="button button--small button--danger" data-action="title.delete" data-file="${f.id}" data-name="${esc(sub)}">Delete</button>`;
   }
   return `<button type="button" class="button button--small" data-action="fetch-file" data-id="${m.id}" data-file="${f.id}">Fetch</button>
-    <button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;
+    ${chooseButton(m, f)}`;
 }
 
 // The title header handles Fetch; missing movie files only need Choose… here.
 export function fileCardActions(m, f) {
-  if (f.has_subtitle) return fileActions(m, f);
-  return `<button type="button" class="button button--small button--quiet" data-action="title.choose" data-id="${m.id}" data-file="${f.id}">Choose…</button>`;
+  return f.has_subtitle ? fileActions(m, f) : chooseButton(m, f);
 }
 
 export function fileRow(m, f) {

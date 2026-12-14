@@ -6,7 +6,7 @@
 // the art list resolves, fallback tile when the title has no poster).
 
 import { esc } from '../../utils.js';
-import { coverageLabel } from '../../components/titleRow.js';
+import { coverageLabel, titleActions } from '../../components/titleRow.js';
 import { captionStrip } from '../../components/captionStrip.js';
 import { artURL, fallbackTile, pumpArt } from './kit.js';
 
@@ -22,20 +22,12 @@ function addedLabel(iso) {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 }
 
-// One row. The Fetch button (only in the Missing screen's fetch view, and
-// never for a complete title — same rule as the rows list and the grids)
-// sits OUTSIDE the link: a button inside an <a> is invalid and steals the
-// row's click.
-function rowHTML(m, opts) {
+function rowHTML(m, mark) {
   const type = m.type === 'series' ? 'Series' : 'Movie';
-  const fetch = opts?.actions === 'fetch' && m.status !== 'complete'
-    ? `<button type="button" class="button button--small button--primary view-card-fetch" data-action="fetch-title" data-id="${m.id}">Fetch</button>`
-    : '';
   const added = addedLabel(m.last_added);
   const date = added
     ? `<time class="view-card-added" datetime="${esc(m.last_added)}">${added}</time>`
     : '';
-  const mark = opts?.markFor?.(m) || '';
   return `<article class="view-card view-card--overview${mark ? ` ${mark}` : ''}" data-id="${m.id}">
   <a class="view-card-link" href="#/title/${m.id}">
     <div class="view-card-media"><img alt="" data-art="${m.id}"></div>
@@ -46,13 +38,13 @@ function rowHTML(m, opts) {
     </div>
     ${date}
   </a>
-  ${fetch}
+  ${titleActions(m)}
 </article>`;
 }
 
-export function overviewHTML(items, opts = {}) {
+export function overviewHTML(items, { markFor } = {}) {
   if (!items.length) return '';
-  return `<div class="view-grid view-grid--overview">${items.map(m => rowHTML(m, opts)).join('')}</div>`;
+  return `<div class="view-grid view-grid--overview">${items.map(m => rowHTML(m, markFor?.(m))).join('')}</div>`;
 }
 
 // Fill every row's thumb slot once its poster resolves. Rows whose screen

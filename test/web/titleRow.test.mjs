@@ -28,18 +28,22 @@ test('coverage sentences', () => {
   assert.equal(coverageSentence({ ...base, type: 'series', total_count: 1, subtitles_count: 0, status: 'missing' }), '1 of 1 episode missing');
 });
 
-test('fetch button only when something is missing', () => {
-  assert.match(titleRow(base), /data-action="fetch-title" data-id="7"/);
-  assert.match(titleRow(base), />Fetch</);
-  assert.ok(!titleRow({ ...base, subtitles_count: 1, status: 'complete' }).includes('fetch-title'));
-  assert.match(titleRow({ ...base, type: 'series', total_count: 3 }), />Fetch</);
-  assert.ok(!titleRow(base, { action: false }).includes('fetch-title'));
+test('only incomplete titles offer Fetch, with Choose available for movies', () => {
+  const movie = titleRow(base);
+  assert.match(movie, /<\/a>[\s\S]*<button [^>]*data-action="fetch-title" data-id="7">Fetch<\/button>/);
+  assert.match(movie, /<\/a>[\s\S]*<button [^>]*aria-label="Choose subtitle"[^>]*data-action="title\.choose-movie" data-id="7">Choose…<\/button>/);
+
+  const series = titleRow({ ...base, id: 8, type: 'series', total_count: 3 }, { mark: 'is-queued' });
+  assert.match(series, /data-action="fetch-title" data-id="8"/);
+  assert.doesNotMatch(series, /title\.choose-movie/);
+
+  const complete = titleRow({ ...base, subtitles_count: 1, status: 'complete' });
+  assert.doesNotMatch(complete, /fetch-title|title\.choose-movie/);
 });
 
 test('new markers', () => {
   assert.match(titleRow({ ...base, is_new: true }), /class="title-new">New</);
   assert.match(titleRow({ ...base, type: 'series', total_count: 5, new_episodes: 3 }), />\+3 new episodes</);
-  assert.ok(!titleRow({ ...base, is_new: true }, { showNew: false }).includes('title-new'));
 });
 
 test('series show their year, movies do not repeat it', () => {
