@@ -229,6 +229,33 @@ for (const { width, touch, theme } of [
       const retries = page.getByRole('complementary', { name: 'Automatic retries' });
       expect(await check(retries)).toBe(headingX);
     });
+
+    test('the picker dialog keeps roles and its toast clears the primary action', async ({ page }) => {
+      await openLibrary(page);
+      await setTheme(page, width, theme);
+      await page.route(`${origin}/api/search/file/12`, route => route.fulfill({ json: [
+        { provider: 'opensubtitles', language: 'en', name: 'Paper Lanterns 2024 1080p WEB', downloads: 12, format: 'srt', token: 'os:1' },
+        { provider: 'subdl', language: 'en', name: 'Paper.Lanterns.2024.1080p.WEB', downloads: 0, format: 'srt', token: 'sd:2' },
+      ] }));
+      await page.route(`${origin}/api/download/file/12`, route => route.fulfill({ json: {} }));
+      const library = await primary(page, 'Library', 'Scan library');
+
+      await button(page, 'Choose subtitle').click();
+      const picker = page.getByRole('dialog');
+      await expect(picker).toBeVisible();
+      await expect(picker.getByRole('heading', { name: 'Paper Lanterns.mkv' })).toBeVisible();
+      await expect(picker.getByRole('searchbox', { name: 'Search by title or release name' })).toBeVisible();
+      await expect(button(picker, 'Close')).toBeVisible();
+      const first = button(picker, /Paper Lanterns 2024/);
+      await expect(first).toBeVisible();
+      expect((await box(first)).height).toBeGreaterThanOrEqual(touch ? 44 : 32);
+
+      await first.click();
+      await expect(button(picker, 'Downloading…')).toBeDisabled();
+      // The dialog closes and the success toast must not cover the page action.
+      await expect(picker).toBeHidden();
+      await expectUnobscured(page, library.action, 'Subtitle downloaded');
+    });
   });
 }
 

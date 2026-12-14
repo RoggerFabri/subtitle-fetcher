@@ -9,7 +9,9 @@
 .status:not([hidden]) + #activity-toggle { margin-left: 0; }
 .tv-meta { align-items: center; }
 .tv-activity {
-  display: inline-flex; align-items: center; min-height: var(--compact-control); margin-left: auto;
+  /* Inline with the summary, not pushed right: every other screen's summary
+     reads left-to-right under its heading. */
+  display: inline-flex; align-items: center; min-height: var(--compact-control);
   padding: 0; border: 0; background: none; color: var(--projector); cursor: pointer;
 }
 .tv-activity .icon { width: 16px; }
