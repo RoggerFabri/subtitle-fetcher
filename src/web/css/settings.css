@@ -251,9 +251,12 @@ body:has(.screen-settings .set-dirty:not([hidden])) {
     gap: var(--s-4);
   }
   .screen-settings .set-nav { display: none; }
-  .screen-settings .set-segments { display: inline-flex; }
+  .screen-settings .set-segments { display: inline-flex; flex-wrap: wrap; }
   .screen-settings .set-segments button {
-    flex: 1 0 auto;
+    /* Natural width with wrapping: at 320px "Appearance" needs ~80px and
+       four equal 69px cells overflow (wider fonts on CI runners too).
+       min-width keeps the 44px tap target. */
+    flex: 1 1 auto;
     padding-inline: var(--s-1);
     font-size: var(--fs-14);
   }
