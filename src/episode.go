@@ -121,8 +121,18 @@ func episodeCompatibleRef(target, release episodeRef) bool {
 // Only movies (empty stem) can pick by keyword alone. With a series the
 // number outranks keywords; within a tier keep the first matching upload.
 func chooseEpisodeResult(stem string, names []string, keywords []string) int {
+	if ranked := rankEpisodeResults(stem, names, keywords); len(ranked) > 0 {
+		return ranked[0]
+	}
+	return -1
+}
+
+// rankEpisodeResults returns the indexes of every acceptable result, best
+// first by chooseEpisodeResult's rules; ties keep the provider's order.
+func rankEpisodeResults(stem string, names []string, keywords []string) []int {
 	target := parseEpisodeRef(stem)
-	best, bestScore := -1, -1
+	type scored struct{ index, score int }
+	var accepted []scored
 	for i, name := range names {
 		score := 0
 		if stem != "" {
@@ -137,11 +147,14 @@ func chooseEpisodeResult(stem string, names []string, keywords []string) int {
 		if matchesKeywords(name, keywords) {
 			score++
 		}
-		if score > bestScore {
-			best, bestScore = i, score
-		}
+		accepted = append(accepted, scored{i, score})
 	}
-	return best
+	slices.SortStableFunc(accepted, func(a, b scored) int { return b.score - a.score })
+	ranked := make([]int, len(accepted))
+	for i, s := range accepted {
+		ranked[i] = s.index
+	}
+	return ranked
 }
 
 // isTitleTag reports whether a token after the season/episode marks the start

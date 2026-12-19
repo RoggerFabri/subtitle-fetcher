@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -19,6 +20,17 @@ const wyzieBase = "https://sub.wyzie.io/search"
 // A package var so tests can shorten it without a real sleep.
 var wyzieBurstRetryDelay = 5 * time.Second
 
+// wyzieMaxSources caps how many distinct download links one fetch tries.
+const wyzieMaxSources = 3
+
+// wyzieRequestSpacing paces every wyzie request (search or download) across
+// the parallel fetch workers; bursts drew 429s on 2026-12-19.
+const wyzieRequestSpacing = time.Second
+
+// errWyzieEmptyLink: wyzie listed a link whose subtitle no longer exists. The
+// download answers 404 "No subtitles found", a verdict on that link only.
+var errWyzieEmptyLink = errors.New("subtitle download failed: HTTP 404 (no subtitles found)")
+
 // isNoSubtitlesBody reports whether a 400/404 body is wyzie's explicit empty
 // result. Any other body at those codes is a genuine failure, not "none".
 func isNoSubtitlesBody(body []byte) bool {
@@ -30,10 +42,58 @@ type wyzieProvider struct {
 	hc      *http.Client
 	base    string // API base URL; tests point it at a local server
 	blocker dailyBlocker
+	gate    requestGate
+	spacing time.Duration // minimum gap between request starts; zero in most tests
 }
 
 func newWyzieProvider(apiKey string) *wyzieProvider {
-	return &wyzieProvider{apiKey: apiKey, hc: &http.Client{Timeout: 30 * time.Second}, base: wyzieBase}
+	return &wyzieProvider{apiKey: apiKey, hc: &http.Client{Timeout: 30 * time.Second}, base: wyzieBase, spacing: wyzieRequestSpacing}
+}
+
+// do sends one request through the shared gate and reads the whole body
+// before releasing it, so queued requests start one spacing apart.
+func (p *wyzieProvider) do(req *http.Request) (*http.Response, []byte, error) {
+	release, err := p.gate.enter(req.Context(), p.spacing)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer release()
+	resp, err := p.hc.Do(req)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	return resp, body, err
+}
+
+// wyzieSourceKey identifies the subtitle behind a link. Wyzie's nameless
+// /translate rows repeat one source once per English variant (target=English,
+// English (Canada), …), so the target does not make a different subtitle.
+func wyzieSourceKey(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+	q := u.Query()
+	q.Del("target")
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// wyzieLabel names a result in the log; translations carry no release name.
+func wyzieLabel(release string, row map[string]any) string {
+	if release != "" {
+		return release
+	}
+	lang, _ := row["language"].(string)
+	where := "link"
+	if raw, _ := row["url"].(string); raw != "" {
+		if u, err := url.Parse(raw); err == nil {
+			where = u.Path
+		}
+	}
+	return fmt.Sprintf("(no release name: %s %s)", lang, where)
 }
 
 func (p *wyzieProvider) Name() string { return "wyzie" }
@@ -79,9 +139,9 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		return flush(false), "none"
 	}
 
-	// Pick the result that encodes the correct episode: explicit correct
-	// episodes first, unnumbered releases only as a fallback for a normal
-	// single-episode target, never a differently-numbered episode.
+	// Try the results that encode the correct episode, best first: explicit
+	// correct episodes, then unnumbered releases only as a fallback for a
+	// normal single-episode target, never a differently-numbered episode.
 	names := make([]string, len(results))
 	for i, r := range results {
 		rel, _ := r["release"].(string)
@@ -90,28 +150,42 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	if mediaType == "movie" {
 		stem = ""
 	}
-	idx := chooseEpisodeResult(stem, names, keywords)
-	if idx < 0 {
+	ranked := rankEpisodeResults(stem, names, keywords)
+	if len(ranked) == 0 {
 		lines = append(lines, "\n  No result matches the requested episode.")
 		return flush(false), "none"
 	}
-	best := results[idx]
 
-	lines = append(lines, fmt.Sprintf("\n  Selected: %s", names[idx]))
-
-	rawURL, _ := best["url"].(string)
-	if rawURL == "" {
+	// A link without a subtitle lets the next source try; any other failure
+	// is transient (throttle, outage) and stops here so the file is deferred.
+	tried := map[string]bool{}
+	for _, idx := range ranked {
+		rawURL, _ := results[idx]["url"].(string)
+		source := wyzieSourceKey(rawURL)
+		if rawURL == "" || tried[source] {
+			continue
+		}
+		if len(tried) == wyzieMaxSources {
+			break
+		}
+		tried[source] = true
+		lines = append(lines, fmt.Sprintf("\n  Selected: %s", wyzieLabel(names[idx], results[idx])))
+		saved, err := p.DownloadCandidate(rawURL, videoPath)
+		if errors.Is(err, errWyzieEmptyLink) {
+			lines = append(lines, "\n  Link has no subtitle.")
+			continue
+		}
+		if err != nil {
+			lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
+			return flush(false), providerFailure(err)
+		}
+		lines = append(lines, fmt.Sprintf("\n  Saved: %s", saved))
+		return flush(true), ""
+	}
+	if len(tried) == 0 {
 		lines = append(lines, "\n  No url in response.")
-		return flush(false), "none"
 	}
-
-	saved, err := p.DownloadCandidate(rawURL, videoPath)
-	if err != nil {
-		lines = append(lines, fmt.Sprintf("\n  Download failed: %v", err))
-		return flush(false), providerFailure(err)
-	}
-	lines = append(lines, fmt.Sprintf("\n  Saved: %s", saved))
-	return flush(true), ""
+	return flush(false), "none"
 }
 
 func (p *wyzieProvider) SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error) {
@@ -169,27 +243,23 @@ func (p *wyzieProvider) DownloadCandidate(handle, videoPath string) (string, err
 		}
 		dlURL += sep + "format=srt&encoding=utf-8"
 	}
-	resp, err := p.hc.Get(dlURL)
+	req, err := http.NewRequest(http.MethodGet, dlURL, nil)
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode == http.StatusTooManyRequests {
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		if err != nil {
-			return "", err
-		}
-		if isDailyLimit(resp.StatusCode, body) {
-			p.blocker.set(resetDeadline(body, time.Now()))
-			return "", errDailyLimit
-		}
+	resp, data, err := p.do(req)
+	if err != nil {
+		return "", err
+	}
+	if resp.StatusCode == http.StatusTooManyRequests && isDailyLimit(resp.StatusCode, data) {
+		p.blocker.set(resetDeadline(data, time.Now()))
+		return "", errDailyLimit
+	}
+	if resp.StatusCode == http.StatusNotFound && isNoSubtitlesBody(data) {
+		return "", errWyzieEmptyLink
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("subtitle download failed: HTTP %d", resp.StatusCode)
-	}
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
 	}
 	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
 	if err := os.WriteFile(outPath, data, 0o644); err != nil {
@@ -222,12 +292,10 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 
 	req, _ := http.NewRequest("GET", u.String(), nil)
 	req.Header.Set("Accept", "application/json")
-	resp, err := p.hc.Do(req)
+	resp, body, err := p.do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request to %s failed: %w", u.String(), err)
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode == 400 || resp.StatusCode == 404 {
 		// Wyzie answers an empty result with 400/404 plus an explicit
 		// "No subtitles found" body; anything else there is a real error.
@@ -250,12 +318,11 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 		time.Sleep(wyzieBurstRetryDelay)
 		req2, _ := http.NewRequest("GET", u.String(), nil)
 		req2.Header.Set("Accept", "application/json")
-		resp2, err2 := p.hc.Do(req2)
+		resp2, body2, err2 := p.do(req2)
 		if err2 != nil {
 			return nil, fmt.Errorf("retry request failed: %w", err2)
 		}
-		defer resp2.Body.Close()
-		body, _ = io.ReadAll(resp2.Body)
+		body = body2
 		if isDailyLimit(resp2.StatusCode, body) {
 			// The daily limit can surface on the response after a burst retry.
 			until := resetDeadline(body, time.Now())
