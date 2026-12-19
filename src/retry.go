@@ -9,7 +9,8 @@ import (
 // The retry queue (docs/superpowers/specs/2026-12-12-retry-queue-design.md):
 // the hourly auto-scan only queues brand-new files, so previously failed
 // fetches are retried here with an escalating backoff — 24h, 72h, 7d, 14d,
-// 30d — and stop after six completed searches without a match.
+// 30d — and stop after six attempts: completed searches without a match, or
+// a failed check after deferralsBeforeAttempt deferrals in a row.
 
 func retryBackoff(attempts int) (time.Duration, bool) {
 	switch attempts {
@@ -38,6 +39,11 @@ const (
 	deferRepeat    = 6 * time.Hour  // consecutive deferrals
 	deferMissingID = 24 * time.Hour // only skipped providers (missing identifier)
 )
+
+// deferralsBeforeAttempt: after this many deferrals in a row the next failed
+// check spends an attempt, so a provider that never recovers cannot keep a
+// file off the backoff schedule (and spending its quota) forever.
+const deferralsBeforeAttempt = 4
 
 // parseRetryOverride reads a persisted sub_retry_at override. Empty or corrupt
 // means no override: the row stays on the classic backoff schedule.

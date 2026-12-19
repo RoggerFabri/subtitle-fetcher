@@ -164,6 +164,6 @@ func (s *server) handleDownloadCandidate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	s.db.Exec(`UPDATE files SET has_subtitle=1, subtitle_name=?, sub_retry_at='' WHERE id=?`, subName, id)
+	s.db.Exec(`UPDATE files SET has_subtitle=1, subtitle_name=?, sub_retry_at='', sub_deferrals=0 WHERE id=?`, subName, id)
 	jsonOK(w, map[string]any{"downloaded": true, "subtitle_name": subName})
 }

@@ -102,6 +102,9 @@ func TestRearmFile(t *testing.T) {
 		s.routes().ServeHTTP(w, httptest.NewRequest("POST", "/api/files/"+strconv.FormatInt(id, 10)+"/rearm", nil))
 		return w.Code
 	}
+	if _, err := s.db.Exec(`UPDATE files SET sub_deferrals=3 WHERE id=?`, two); err != nil {
+		t.Fatalf("seed deferrals: %v", err)
+	}
 	_, lastBefore, _, _ := fileRow(t, s.db, two)
 	before := time.Now()
 
@@ -114,6 +117,9 @@ func TestRearmFile(t *testing.T) {
 	}
 	if last != lastBefore {
 		t.Fatalf("rearm invented a last_attempt: %q, want the untouched %q", last, lastBefore)
+	}
+	if n := fileDeferrals(t, s.db, two); n != 0 {
+		t.Fatalf("sub_deferrals after rearm = %d, want 0 — a re-armed file gets a fresh run of deferrals", n)
 	}
 	assertRearmedAt(t, retryAt, before)
 

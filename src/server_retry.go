@@ -108,7 +108,7 @@ func (s *server) handleRearmFile(w http.ResponseWriter, r *http.Request) {
 	// Queueing isn't a search. Only a stopped file needs its counter changed.
 	// A provider deferral can change the deadline without changing the count.
 	attempts := min(previous, 5)
-	err = s.db.QueryRow(`UPDATE files SET sub_attempts=?, sub_last_outcome='', sub_retry_at=?
+	err = s.db.QueryRow(`UPDATE files SET sub_attempts=?, sub_last_outcome='', sub_retry_at=?, sub_deferrals=0
 		WHERE id=? AND has_subtitle=0 AND sub_attempts=? AND sub_last_attempt=? AND sub_retry_at=?
 		RETURNING sub_attempts`,
 		attempts, time.Now().UTC().Format(time.RFC3339), id, previous, last, retryAt).Scan(&attempts)

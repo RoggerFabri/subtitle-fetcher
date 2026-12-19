@@ -29,6 +29,15 @@ func fileRow(t *testing.T, db *sql.DB, id int64) (attempts int, last, outcome, r
 	return
 }
 
+func fileDeferrals(t *testing.T, db *sql.DB, id int64) int {
+	t.Helper()
+	var n int
+	if err := db.QueryRow(`SELECT sub_deferrals FROM files WHERE id=?`, id).Scan(&n); err != nil {
+		t.Fatalf("select sub_deferrals: %v", err)
+	}
+	return n
+}
+
 func onlyFileID(t *testing.T, s *server) int64 {
 	t.Helper()
 	var id int64
@@ -82,7 +91,7 @@ func TestDeleteSubtitleRearms(t *testing.T) {
 	mid := insertTestMedia(t, s, "Peppa Pig", "series")
 	insertTestFile(t, s, mid, video, true)
 	id := onlyFileID(t, s)
-	if _, err := s.db.Exec(`UPDATE files SET sub_attempts=1, sub_last_attempt='2026-12-01T00:00:00Z', sub_last_outcome='none' WHERE id=?`, id); err != nil {
+	if _, err := s.db.Exec(`UPDATE files SET sub_attempts=1, sub_last_attempt='2026-12-01T00:00:00Z', sub_last_outcome='none', sub_deferrals=3 WHERE id=?`, id); err != nil {
 		t.Fatalf("seed attempt columns: %v", err)
 	}
 
@@ -100,6 +109,9 @@ func TestDeleteSubtitleRearms(t *testing.T) {
 	attempts, last, outcome, retryAt := fileRow(t, s.db, id)
 	if attempts != 0 || last != "" || outcome != "" || retryAt != "" {
 		t.Fatalf("after delete = (%d, %q, %q, %q), want (0, '', '', '') — a deleted subtitle must never auto-refetch, override included", attempts, last, outcome, retryAt)
+	}
+	if n := fileDeferrals(t, s.db, id); n != 0 {
+		t.Fatalf("sub_deferrals after delete = %d, want 0", n)
 	}
 	var hasSub int
 	if err := s.db.QueryRow(`SELECT has_subtitle FROM files WHERE id=?`, id).Scan(&hasSub); err != nil || hasSub != 0 {
@@ -172,6 +184,56 @@ func TestFetchFailureDefersThenRecordsNone(t *testing.T) {
 	attempts, _, outcome, retryAt = fileRow(t, s.db, fid)
 	if attempts != 1 || outcome != "none" || retryAt != "" {
 		t.Fatalf("after 200-empty: attempts=%d outcome=%q retry_at=%q, want 1/none/''", attempts, outcome, retryAt)
+	}
+}
+
+// A provider that never recovers (OpenSubtitles answering 503 for weeks) must
+// not keep a file off the backoff schedule forever: after the allowed run of
+// deferrals the next failed check spends an attempt, and the run starts over.
+func TestRepeatedDeferralsSpendAnAttempt(t *testing.T) {
+	s := newTestServer(t)
+	mid := insertTestMedia(t, s, "Peppa Pig (2004)", "series")
+	vid := "/media/Peppa Pig/Peppa Pig S04E28.mkv"
+	insertTestFile(t, s, mid, vid, false)
+	setSetting(s.db, settingProviderOrder, "subdl")
+	setSetting(s.db, settingSubDLApiKey, "k")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer srv.Close()
+	s.subdlProv = &subdlProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+
+	fid := onlyFileID(t, s)
+	media := apiMedia{ID: mid, Name: "Peppa Pig", Type: "series", ImdbID: "0426769"}
+	fetch := func() {
+		s.fetchSubtitlesForFiles([]apiFile{{ID: fid, Path: vid, HasSubtitle: false}}, media, newActivityRun("retry"))
+	}
+
+	for i := 1; i <= deferralsBeforeAttempt; i++ {
+		fetch()
+		attempts, _, outcome, retryAt := fileRow(t, s.db, fid)
+		if attempts != 0 || outcome != "error" || retryAt == "" || fileDeferrals(t, s.db, fid) != i {
+			t.Fatalf("deferral %d = (%d, %q, %q, deferrals %d), want (0, error, override, %d)", i, attempts, outcome, retryAt, fileDeferrals(t, s.db, fid), i)
+		}
+	}
+
+	fetch()
+	attempts, last, outcome, retryAt := fileRow(t, s.db, fid)
+	if attempts != 1 || outcome != "error" || retryAt != "" || fileDeferrals(t, s.db, fid) != 0 {
+		t.Fatalf("after the run = (%d, %q, %q, deferrals %d), want (1, error, no override, 0)", attempts, outcome, retryAt, fileDeferrals(t, s.db, fid))
+	}
+	checked, err := time.Parse(time.RFC3339, last)
+	if err != nil {
+		t.Fatalf("sub_last_attempt %q: %v", last, err)
+	}
+	if next, ok := retryDeadline(last, attempts, retryAt); !ok || !next.Equal(checked.Add(24*time.Hour)) {
+		t.Fatalf("next check = %s (%v), want the 24h backoff step %s", next, ok, checked.Add(24*time.Hour))
+	}
+
+	fetch()
+	attempts, _, _, retryAt = fileRow(t, s.db, fid)
+	if attempts != 1 || retryAt == "" || fileDeferrals(t, s.db, fid) != 1 {
+		t.Fatalf("next failure = (%d, %q, deferrals %d), want a fresh deferral (1, override, 1)", attempts, retryAt, fileDeferrals(t, s.db, fid))
 	}
 }
 

@@ -35,7 +35,11 @@ func runWyzieDownloads(t *testing.T, stem string, rows []wyzieResult, dl map[str
 		if r.URL.Path == "/" {
 			out := make([]map[string]any, 0, len(rows))
 			for _, row := range rows {
-				out = append(out, map[string]any{"release": row.release, "language": "en", "url": srv.URL + row.link})
+				result := map[string]any{"release": row.release, "language": "en", "url": srv.URL + row.link}
+				if strings.HasPrefix(row.link, "/translate") { // wyzie's AI translations
+					result["machine"], result["ai"], result["source"] = true, true, "ai"
+				}
+				out = append(out, result)
 			}
 			_ = json.NewEncoder(w).Encode(out)
 			return
@@ -98,36 +102,39 @@ func TestWyzieAllEmptyLinksIsNone(t *testing.T) {
 	}
 }
 
-// The /translate endpoint words its dead link in the singular (seen live on
-// 2026-12-19): "No subtitle found" / "has no text to translate".
-func TestWyzieDeadTranslationIsNone(t *testing.T) {
-	dead := func(w http.ResponseWriter) {
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = io.WriteString(w, `{"code":404,"message":"No subtitle found","details":"The subtitle file for this title has no text to translate."}`)
+// Wyzie lists AI translations (machine: true, served from /translate) beside
+// real subtitles. They are never used, even when they would download fine.
+func TestWyzieSkipsMachineTranslations(t *testing.T) {
+	translated := wyzieSRT("machine-translated")
+	ok, outcome, saved, tried := runWyzieDownloads(t, "Show.S01E13",
+		[]wyzieResult{{"", "/translate?tk=x&target=English"}, {"", "/translate?tk=x&target=English%20(Canada)"}},
+		map[string]func(http.ResponseWriter){
+			"/translate?target=English&tk=x":              translated,
+			"/translate?target=English+%28Canada%29&tk=x": translated,
+		})
+	if ok || outcome != "none" || saved != "" || len(tried) != 0 {
+		t.Fatalf("only translations: got (%v, %q, %q) after downloads %v, want (false, none, no file) without downloads", ok, outcome, saved, tried)
 	}
-	ok, outcome, _, _ := runWyzieDownloads(t, "Show.S01E13",
-		[]wyzieResult{{"", "/translate?tk=x&target=English"}},
-		map[string]func(http.ResponseWriter){"/translate?target=English&tk=x": dead})
-	if ok || outcome != "none" {
-		t.Fatalf("got (%v, %q), want (false, none)", ok, outcome)
+
+	ok, _, saved, tried = runWyzieDownloads(t, "Show.S01E13",
+		[]wyzieResult{{"", "/translate?tk=x&target=English"}, {"Show 1080p", "/dl?n=real"}},
+		map[string]func(http.ResponseWriter){"/translate?target=English&tk=x": translated, "/dl?n=real": wyzieSRT("real")})
+	if !ok || saved != "real" || len(tried) != 1 {
+		t.Fatalf("translation then real: got (%v, %q) after downloads %v, want the real subtitle only", ok, saved, tried)
 	}
 }
 
-// The nameless rows of one /translate source differ only in their English
-// variant (target=English, English (Canada), …): one empty answer covers all.
-func TestWyzieTranslationVariantsAreOneSource(t *testing.T) {
-	var rows []wyzieResult
-	for _, target := range []string{"English", "English%20(Canada)", "English%20(United%20Kingdom)"} {
-		rows = append(rows, wyzieResult{"", "/translate?tk=same&target=" + target})
-	}
-	ok, outcome, _, tried := runWyzieDownloads(t, "Show.S01E13", rows,
-		map[string]func(http.ResponseWriter){
-			"/translate?target=English&tk=same":                      wyzieEmpty,
-			"/translate?target=English+%28Canada%29&tk=same":         wyzieEmpty,
-			"/translate?target=English+%28United+Kingdom%29&tk=same": wyzieEmpty,
-		})
-	if ok || outcome != "none" || len(tried) != 1 {
-		t.Fatalf("got (%v, %q) after downloads %v, want (false, none) after one", ok, outcome, tried)
+// The picker never offers AI translations either.
+func TestWyziePickerOmitsMachineTranslations(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `[{"release":null,"language":"en","url":"https://sub.wyzie.io/translate?tk=x","machine":true,"ai":true,"source":"ai"},`+
+			`{"release":"Show.S01E13.1080p","language":"en","url":"https://sub.wyzie.io/c/real"}]`)
+	}))
+	t.Cleanup(srv.Close)
+	p := &wyzieProvider{apiKey: "k", hc: srv.Client(), base: srv.URL}
+	got, err := p.SearchSubtitles("Show.S01E13.mkv", "Show", nil, "1", "series")
+	if err != nil || len(got) != 1 || got[0].Name != "Show.S01E13.1080p" {
+		t.Fatalf("picker candidates = %+v (err %v), want only Show.S01E13.1080p", got, err)
 	}
 }
 

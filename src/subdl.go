@@ -21,7 +21,9 @@ const (
 	subdlAPIBase       = "https://api.subdl.com/api/v1/subtitles"
 	subdlDLBase        = "https://dl.subdl.com"
 	subdlSearchSpacing = time.Second
-	subdlBurstPause    = 3 * time.Second
+	// subdlUnknownTitle is SubDL's answer for a title it doesn't have.
+	subdlUnknownTitle = "can't find movie or tv"
+	subdlBurstPause   = 3 * time.Second
 )
 
 // --- subdlProvider implements subtitleProvider via the SubDL API. ---
@@ -227,6 +229,9 @@ func (p *subdlProvider) searchContext(ctx context.Context, params map[string]str
 		return nil, subdlHTTPError(err, "invalid search response")
 	}
 	if !result.Status {
+		if result.Error == subdlUnknownTitle {
+			return nil, nil // SubDL doesn't know this title: an empty result.
+		}
 		// The error code is a fixed provider token ("rate_limit", …); cap its
 		// length so a misbehaving body cannot flood the logs.
 		code := strings.TrimSpace(result.Error)

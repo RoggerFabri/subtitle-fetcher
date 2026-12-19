@@ -44,6 +44,25 @@ func (b subdlHeldBody) Read(buf []byte) (int, error) {
 	return b.ReadCloser.Read(buf)
 }
 
+// SubDL answers "can't find movie or tv" when it doesn't know the title. That
+// is an empty result: the name variants still run, and the outcome is "none"
+// so the retry queue counts an attempt instead of deferring forever.
+func TestSubdlUnknownTitleIsEmpty(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var queries []string
+		p := subdlTestProvider(func(r *http.Request) (*http.Response, error) {
+			q := r.URL.Query()
+			queries = append(queries, q.Get("imdb_id")+"|"+q.Get("film_name"))
+			return subdlTestResponse(http.StatusOK, `{"status":false,"error":"can't find movie or tv"}`), nil
+		})
+		ok, outcome := p.FetchSubtitle("/media/Peppa Pig/Peppa.Pig.S05E29.Sailing.Boat.mkv", "Peppa Pig", nil, "0426769", "series", &sync.Mutex{})
+		want := []string{"tt0426769|", "|Peppa Pig Sailing Boat", "|Peppa Pig"}
+		if ok || outcome != "none" || !reflect.DeepEqual(queries, want) {
+			t.Fatalf("got (%v, %q) after queries %q, want (false, none) after %q", ok, outcome, queries, want)
+		}
+	})
+}
+
 // A 200 with status:false carries the reason in the body's error field;
 // the log line must keep it instead of a generic message (observed in the
 // 2026-12-14 diagnostic batch).

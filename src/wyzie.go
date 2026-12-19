@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,11 +33,9 @@ const wyzieRequestSpacing = time.Second
 var errWyzieEmptyLink = errors.New("subtitle download failed: HTTP 404 (no subtitles found)")
 
 // isNoSubtitlesBody reports whether a 400/404 body is wyzie's explicit empty
-// result: "No subtitles found" from search, "No subtitle found" from a dead
-// /translate link. Any other body at those codes is a genuine failure.
+// result. Any other body at those codes is a genuine failure, not "none".
 func isNoSubtitlesBody(body []byte) bool {
-	text := strings.ToLower(string(body))
-	return strings.Contains(text, "no subtitles found") || strings.Contains(text, "no subtitle found")
+	return strings.Contains(strings.ToLower(string(body)), "no subtitles found")
 }
 
 type wyzieProvider struct {
@@ -69,21 +68,15 @@ func (p *wyzieProvider) do(req *http.Request) (*http.Response, []byte, error) {
 	return resp, body, err
 }
 
-// wyzieSourceKey identifies the subtitle behind a link. Wyzie's nameless
-// /translate rows repeat one source once per English variant (target=English,
-// English (Canada), …), so the target does not make a different subtitle.
-func wyzieSourceKey(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
-	}
-	q := u.Query()
-	q.Del("target")
-	u.RawQuery = q.Encode()
-	return u.String()
+// isMachineTranslation reports wyzie's AI translations (machine/ai: true,
+// source "ai", served from /translate). They are never offered or used.
+func isMachineTranslation(row map[string]any) bool {
+	machine, _ := row["machine"].(bool)
+	ai, _ := row["ai"].(bool)
+	return machine || ai
 }
 
-// wyzieLabel names a result in the log; translations carry no release name.
+// wyzieLabel names a result in the log, also when it has no release name.
 func wyzieLabel(release string, row map[string]any) string {
 	if release != "" {
 		return release
@@ -163,14 +156,13 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 	tried := map[string]bool{}
 	for _, idx := range ranked {
 		rawURL, _ := results[idx]["url"].(string)
-		source := wyzieSourceKey(rawURL)
-		if rawURL == "" || tried[source] {
+		if rawURL == "" || tried[rawURL] {
 			continue
 		}
 		if len(tried) == wyzieMaxSources {
 			break
 		}
-		tried[source] = true
+		tried[rawURL] = true
 		lines = append(lines, fmt.Sprintf("\n  Selected: %s", wyzieLabel(names[idx], results[idx])))
 		saved, err := p.DownloadCandidate(rawURL, videoPath)
 		if errors.Is(err, errWyzieEmptyLink) {
@@ -349,5 +341,5 @@ func (p *wyzieProvider) search(imdbID string, season, episode int, hasSE bool) (
 	if err := json.Unmarshal(body, &results); err != nil {
 		return nil, fmt.Errorf("decode failed (url=%s, body=%q): %w", u.String(), truncate(string(body), 200), err)
 	}
-	return results, nil
+	return slices.DeleteFunc(results, isMachineTranslation), nil
 }
