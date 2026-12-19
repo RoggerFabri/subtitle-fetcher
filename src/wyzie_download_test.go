@@ -98,6 +98,21 @@ func TestWyzieAllEmptyLinksIsNone(t *testing.T) {
 	}
 }
 
+// The /translate endpoint words its dead link in the singular (seen live on
+// 2026-12-19): "No subtitle found" / "has no text to translate".
+func TestWyzieDeadTranslationIsNone(t *testing.T) {
+	dead := func(w http.ResponseWriter) {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"code":404,"message":"No subtitle found","details":"The subtitle file for this title has no text to translate."}`)
+	}
+	ok, outcome, _, _ := runWyzieDownloads(t, "Show.S01E13",
+		[]wyzieResult{{"", "/translate?tk=x&target=English"}},
+		map[string]func(http.ResponseWriter){"/translate?target=English&tk=x": dead})
+	if ok || outcome != "none" {
+		t.Fatalf("got (%v, %q), want (false, none)", ok, outcome)
+	}
+}
+
 // The nameless rows of one /translate source differ only in their English
 // variant (target=English, English (Canada), …): one empty answer covers all.
 func TestWyzieTranslationVariantsAreOneSource(t *testing.T) {

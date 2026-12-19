@@ -32,9 +32,11 @@ const wyzieRequestSpacing = time.Second
 var errWyzieEmptyLink = errors.New("subtitle download failed: HTTP 404 (no subtitles found)")
 
 // isNoSubtitlesBody reports whether a 400/404 body is wyzie's explicit empty
-// result. Any other body at those codes is a genuine failure, not "none".
+// result: "No subtitles found" from search, "No subtitle found" from a dead
+// /translate link. Any other body at those codes is a genuine failure.
 func isNoSubtitlesBody(body []byte) bool {
-	return strings.Contains(strings.ToLower(string(body)), "no subtitles found")
+	text := strings.ToLower(string(body))
+	return strings.Contains(text, "no subtitles found") || strings.Contains(text, "no subtitle found")
 }
 
 type wyzieProvider struct {
