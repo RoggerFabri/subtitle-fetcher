@@ -333,11 +333,12 @@ func (p *subdlProvider) DownloadCandidate(handle, videoPath string) (string, err
 	if err != nil {
 		return "", err
 	}
-	srt, err := extractSRTFromZip(data)
+	base := strings.TrimSuffix(videoPath, filepath.Ext(videoPath))
+	srt, err := extractPickedSRT(data, filepath.Base(base))
 	if err != nil {
 		return "", err
 	}
-	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
+	outPath := base + ".srt"
 	if err := os.WriteFile(outPath, srt, 0o644); err != nil {
 		return "", err
 	}

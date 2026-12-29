@@ -309,6 +309,61 @@ func TestSubdlAutoEpisodeSelection(t *testing.T) {
 	})
 }
 
+// The manual picker must save the video's own episode from a season ZIP, and
+// leave an existing subtitle alone when it cannot tell which member that is.
+func TestSubdlPickerZipSelection(t *testing.T) {
+	const existing = "existing subtitle"
+	for _, tc := range []struct {
+		name, stem string
+		entries    [][2]string
+		want       string // empty: an error, and the existing file is untouched
+	}{
+		{"season pack picks the video's episode", "Show.S01E13",
+			[][2]string{{"Show.S01E01.srt", "one"}, {"Show.S01E13.srt", "thirteen"}}, "thirteen"},
+		{"season pack without the episode", "Show.S01E13",
+			[][2]string{{"Show.S01E01.srt", "one"}, {"Show.S01E02.srt", "two"}}, ""},
+		{"several members match", "Show.S01E13",
+			[][2]string{{"Show.S01E13.srt", "a"}, {"Show.S01E13.sdh.srt", "b"}}, ""},
+		{"season pack for an unnumbered episode", "Show.Christmas.Special",
+			[][2]string{{"Show.S01E01.srt", "one"}, {"Show.S01E02.srt", "two"}}, ""},
+		{"movie with several members takes the first", "Film.2020.1080p",
+			[][2]string{{"readme.txt", "x"}, {"Film.srt", "film"}, {"Film.sdh.srt", "sdh"}}, "film"},
+		{"single member for a special", "Show.S00E05",
+			[][2]string{{"Show.Special.srt", "special"}}, "special"},
+		{"single member for an unnumbered episode", "Show.Christmas.Special",
+			[][2]string{{"Show.S00E05.srt", "special"}}, "special"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			archive := srtZip(t, tc.entries...)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = w.Write(archive)
+			}))
+			defer srv.Close()
+			p := &subdlProvider{hc: &http.Client{Transport: dlRewrite{strings.TrimPrefix(srv.URL, "http://")}}}
+
+			video := filepath.Join(t.TempDir(), tc.stem+".mkv")
+			sub := strings.TrimSuffix(video, ".mkv") + ".srt"
+			if err := os.WriteFile(sub, []byte(existing), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			name, err := p.DownloadCandidate("/subtitle/pick.zip", video)
+			saved, readErr := os.ReadFile(sub)
+			if readErr != nil {
+				t.Fatal(readErr)
+			}
+			if tc.want == "" {
+				if err == nil || string(saved) != existing {
+					t.Fatalf("got (%q, %v) with %q on disk, want an error and the existing file untouched", name, err, saved)
+				}
+				return
+			}
+			if err != nil || name != filepath.Base(sub) || string(saved) != tc.want {
+				t.Fatalf("got (%q, %v) with %q on disk, want %q saved", name, err, saved, tc.want)
+			}
+		})
+	}
+}
+
 func runWyzieScenario(t *testing.T, stem string, releases map[string]string) (ok bool, outcome, saved string, apiHits, dlHits int) {
 	t.Helper()
 	dir := t.TempDir()

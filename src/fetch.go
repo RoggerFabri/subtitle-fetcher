@@ -81,11 +81,31 @@ func fetchWithProviders(videoPath, show string, keywords []string, imdbID, media
 	return false, "none"
 }
 
-// Movies and manually selected downloads keep their first-SRT behavior.
-func extractSRTFromZip(data []byte) ([]byte, error) {
-	return extractSRTForStem(data, "")
+// extractPickedSRT extracts from a ZIP the user chose by hand. The media type
+// isn't known here, so the archive decides: a lone .srt is what the user picked,
+// whatever its name, and when neither the video nor any .srt carries an episode
+// number it is a movie, which takes the first .srt. Everything else must match
+// the video's episode.
+func extractPickedSRT(data []byte, stem string) ([]byte, error) {
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return nil, err
+	}
+	count, numbered := 0, parseEpisodeRef(stem).ok
+	for _, f := range r.File {
+		if strings.EqualFold(filepath.Ext(f.Name), ".srt") {
+			count++
+			numbered = numbered || parseEpisodeRef(filepath.Base(f.Name)).ok
+		}
+	}
+	if count == 1 || !numbered {
+		stem = ""
+	}
+	return extractSRTForStem(data, stem)
 }
 
+// extractSRTForStem returns the .srt matching the stem's episode, or the first
+// .srt when stem is empty (movies).
 func extractSRTForStem(data []byte, stem string) ([]byte, error) {
 	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
