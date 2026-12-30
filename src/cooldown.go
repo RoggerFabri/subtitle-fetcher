@@ -82,7 +82,10 @@ func quotaDeadline(p subtitleProvider, now time.Time) time.Time {
 }
 
 func (p *subdlProvider) quotaDeadlineAt(now time.Time) (time.Time, bool) {
-	return p.blocker.deadlineAt(now)
+	if until, active := p.blocker.deadlineAt(now); active {
+		return until, true
+	}
+	return p.downloadBlocker.deadlineAt(now)
 }
 
 func (p *wyzieProvider) quotaDeadlineAt(now time.Time) (time.Time, bool) {

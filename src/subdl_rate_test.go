@@ -264,6 +264,48 @@ func TestSubdlCanceledWhileWaitingForPacing(t *testing.T) {
 	})
 }
 
+// The live download host allows 50 files a day on a free key. Searches have
+// their own allowance, so they go on and files without a match are settled.
+func TestSubdlDownloadLimitKeepsSearching(t *testing.T) {
+	video := filepath.Join(t.TempDir(), "Show.S01E02.mkv")
+	synctest.Test(t, func(t *testing.T) {
+		reset := time.Now().Add(9 * time.Hour)
+		api, zip, results := 0, 0, `{"status":true,"subtitles":[{"release_name":"Show.S01E02","url":"/subtitle/show.zip"}]}`
+		p := subdlTestProvider(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Path == "/api" {
+				api++
+				return subdlTestResponse(http.StatusOK, results), nil
+			}
+			zip++
+			resp := subdlTestResponse(http.StatusTooManyRequests, `{"error":"api_download_limit_exceeded","message":"Free daily download limit reached (50/day).","limit":50}`)
+			resp.Header.Set("Retry-After", "32400")
+			return resp, nil
+		})
+		fetch := func() string {
+			_, outcome := p.FetchSubtitle(video, "Show", nil, "123", "series", &sync.Mutex{})
+			return outcome
+		}
+		for range 2 {
+			if got := fetch(); got != "quota" {
+				t.Fatalf("match over the download limit = %q, want quota", got)
+			}
+		}
+		if api != 2 || zip != 1 {
+			t.Fatalf("%d searches and %d downloads, want 2 and 1", api, zip)
+		}
+		if until, active := p.quotaDeadlineAt(time.Now()); !active || !until.Equal(reset) {
+			t.Fatalf("quota deadline = %s, active=%v; want %s", until, active, reset)
+		}
+		if _, active := p.transientDeadlineAt(time.Now()); active {
+			t.Fatal("the daily download limit was also reported as a transient cooldown")
+		}
+		results = subdlTestEmpty
+		if got := fetch(); got != "none" {
+			t.Fatalf("no match over the download limit = %q, want none", got)
+		}
+	})
+}
+
 func TestSubdlZipRateLimitIsTransient(t *testing.T) {
 	video := filepath.Join(t.TempDir(), "Film.mkv")
 	archive := srtZip(t, [2]string{"Film.srt", "subtitle"})
@@ -296,11 +338,11 @@ func TestSubdlZipRateLimitIsTransient(t *testing.T) {
 		if _, err := p.DownloadCandidate("/subtitle/film.zip", video); !errors.Is(err, errProviderCooling) {
 			t.Fatalf("picker ZIP during cooldown = %v, want transient error", err)
 		}
-		if _, err := p.SearchSubtitles(video, "Film", nil, "123", "movie"); !errors.Is(err, errProviderCooling) {
-			t.Fatalf("picker search during ZIP cooldown = %v, want transient error", err)
-		}
 		if api != 1 || zip != 1 {
 			t.Fatalf("before reopening: %d API requests, %d downloads, want one each", api, zip)
+		}
+		if found, err := p.SearchSubtitles(video, "Film", nil, "123", "movie"); err != nil || len(found) != 1 {
+			t.Fatalf("picker search during ZIP cooldown = (%v, %v), want its result", found, err)
 		}
 
 		time.Sleep(4 * time.Second)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,18 +24,24 @@ const (
 	subdlSearchSpacing = time.Second
 	// subdlUnknownTitle is SubDL's answer for a title it doesn't have.
 	subdlUnknownTitle = "can't find movie or tv"
-	subdlBurstPause   = 3 * time.Second
+	// subdlDownloadLimit is the download host's error for the day's quota.
+	subdlDownloadLimit = "api_download_limit_exceeded"
+	subdlBurstPause    = 3 * time.Second
 )
 
 // --- subdlProvider implements subtitleProvider via the SubDL API. ---
 
 type subdlProvider struct {
-	apiKey  string
-	hc      *http.Client
-	base    string // API base URL; tests point it at a local server
-	ctx     context.Context
-	blocker dailyBlocker
-	gate    requestGate
+	apiKey string
+	hc     *http.Client
+	base   string // API base URL; tests point it at a local server
+	ctx    context.Context
+	// SubDL counts searches and downloads separately (2,000 and 50 a day on a
+	// free key), so running out of one must not stop the other.
+	blocker         dailyBlocker
+	gate            requestGate
+	downloadBlocker dailyBlocker
+	downloadGate    requestGate
 }
 
 func newSubDLProvider(apiKey string) *subdlProvider {
@@ -58,7 +65,11 @@ func (p *subdlProvider) requestContext() context.Context {
 }
 
 func (p *subdlProvider) transientDeadlineAt(now time.Time) (time.Time, bool) {
-	return p.gate.deadlineAt(now)
+	until, active := p.gate.deadlineAt(now)
+	if download, paused := p.downloadGate.deadlineAt(now); paused && download.After(until) {
+		return download, true
+	}
+	return until, active
 }
 
 // searchQueries yields variants in match priority order. Each map is used
@@ -214,7 +225,7 @@ func (p *subdlProvider) searchContext(ctx context.Context, params map[string]str
 			}
 			return nil, errDailyLimit
 		}
-		return nil, p.pauseAfterRateLimit(resp.Header.Get("Retry-After"), now)
+		return nil, pauseSubDL(&p.gate, "search", resp.Header.Get("Retry-After"), now)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
@@ -258,10 +269,10 @@ func subdlHTTPError(err error, message string) error {
 	return errors.New(message)
 }
 
-func (p *subdlProvider) pauseAfterRateLimit(retryAfter string, now time.Time) error {
+func pauseSubDL(gate *requestGate, what, retryAfter string, now time.Time) error {
 	until := retryAfterDeadline(retryAfter, now, subdlBurstPause)
-	p.gate.pauseUntil(until)
-	fmt.Printf("[subdl] rate limited — skipping until %s\n", until.UTC().Format(time.RFC3339))
+	gate.pauseUntil(until)
+	fmt.Printf("[subdl] %s rate limited — skipping until %s\n", what, until.UTC().Format(time.RFC3339))
 	return errProviderCooling
 }
 
@@ -304,19 +315,30 @@ func (p *subdlProvider) downloadZIP(handle string) ([]byte, error) {
 	if err != nil {
 		return nil, errors.New("invalid download request")
 	}
-	release, err := p.gate.enter(ctx, 0)
+	release, err := p.downloadGate.enter(ctx, 0)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
+	if p.downloadBlocker.blocked(time.Now()) {
+		return nil, errDailyLimit
+	}
 	resp, err := p.hc.Do(req)
 	if err != nil {
 		return nil, subdlHTTPError(err, "download request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == http.StatusTooManyRequests {
-		// The ZIP host does not share the API's daily-quota classification.
-		return nil, p.pauseAfterRateLimit(resp.Header.Get("Retry-After"), time.Now())
+		now, retryAfter := time.Now(), resp.Header.Get("Retry-After")
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		if bytes.Contains(body, []byte(subdlDownloadLimit)) {
+			until := retryAfterDeadline(retryAfter, now, time.Until(nextUTCMidnight(now)))
+			if p.downloadBlocker.set(until) {
+				fmt.Printf("[subdl] daily download limit reached — still searching, no downloads until %s\n", formatReset(until))
+			}
+			return nil, errDailyLimit
+		}
+		return nil, pauseSubDL(&p.downloadGate, "download", retryAfter, now)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)

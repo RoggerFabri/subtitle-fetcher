@@ -160,11 +160,13 @@ Both `upsertMedia` and `upsertFile` write `added_at` only on the initial INSERT 
 
 ### Rate limiting
 
-OpenSubtitles: every search sleeps 1 s; HTTP 429/502/503/504 retries once after 10 s.
+OpenSubtitles: searches and episode-guide requests from all workers go through one gate, starting at least 300 ms apart (the API allows 5 a second); HTTP 429/502/503/504 retries a search once after 10 s while the others wait.
 
 SubDL / Wyzie: a 429 whose body marks a **daily** quota (subdl `daily_limit`; wyzie `reset_at` / "Daily request limit") blocks that provider for the rest of the day — until wyzie's `reset_at`, else next 00:00 UTC — logged once; later searches skip the HTTP call instead of retrying into a limit that cannot reset yet (`src/cooldown.go`). Burst 429s and wyzie 403/503 keep the old single 3 s / 5 s retry. The blocked state lives on the cached provider instance (`server.go` `subdlProv`/`wyzieProv`), so it survives across hourly batches; saving a new API key evicts the cache.
 
 Wyzie: every request (search or download) goes through one gate on the cached provider, starting at least 1 s after the previous one across all fetch workers. Auto-fetch tries up to three distinct download links, best match first; a download answering 404 "No subtitles found" (a dead link) lets the next one try, and only those dead links leave the outcome at "none". Any other download failure stops at once as "error". Wyzie's AI translations (`machine`/`ai: true`, served from `/translate`) are dropped from every search, so neither auto-fetch nor the picker uses them.
+
+SubDL counts searches (`api.subdl.com`) and downloads (`dl.subdl.com`, 50 a day on a free key) separately, so each has its own gate and daily blocker. After `api_download_limit_exceeded` searches go on: a file without a match is settled, one with a match ends as "quota" and waits for the reset.
 
 SubDL answers `status:false` with "can't find movie or tv" for a title it doesn't have; that is an empty result, so the next query variant (episode title, then show name) still runs and the outcome can be "none".
 

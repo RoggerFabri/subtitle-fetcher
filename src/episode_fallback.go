@@ -170,6 +170,11 @@ func (p *openSubtitlesProvider) requestEpisodeIndex(series int) (map[string]inde
 		fmt.Printf("[opensubtitles] alternate stage=catalog reason=request_invalid series=%d\n", series)
 		return nil, err
 	}
+	release, err := p.cl.searchGate.enter(req.Context(), osSearchSpacing)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	fmt.Printf("[opensubtitles] alternate stage=catalog reason=request series=%d\n", series)
 	resp, err := p.cl.do(req)
 	if err != nil {

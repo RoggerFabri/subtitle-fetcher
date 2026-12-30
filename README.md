@@ -116,7 +116,7 @@ Providers are tried in configured priority order; the first to return a result w
 | Provider | Auth required | Notes |
 | --- | --- | --- |
 | [OpenSubtitles](https://www.opensubtitles.com) | Username + password + API key | Downloads pause when the service is overloaded or rate-limited. Daily quotas are handled separately. |
-| [SubDL](https://subdl.com) | API key | Searches start at most once per second, including manual searches and connection tests. |
+| [SubDL](https://subdl.com) | API key | Searches start at most once per second, including manual searches and connection tests. A free key allows 50 downloads a day; after that, searches go on and matches wait for the next day. |
 | [Wyzie](https://sub.wyzie.io) | API key | IMDB ID required |
 
 Provider credentials, order, and enable/disable toggles are configured from the Settings tab in the web UI and stored in the database.

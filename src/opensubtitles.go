@@ -20,6 +20,8 @@ const (
 	apiBase       = "https://api.opensubtitles.com/api/v1"
 	appName       = "SubtitleFetcher v1.0"
 	osHTTPTimeout = 30 * time.Second
+	// The API allows 5 requests a second; this leaves room for downloads.
+	osSearchSpacing = 300 * time.Millisecond
 )
 
 type client struct {
@@ -32,6 +34,7 @@ type client struct {
 	// blocker, when set, records a download-quota deadline so later calls
 	// skip the HTTP round trip entirely until the quota resets.
 	blocker      *dailyBlocker
+	searchGate   requestGate // shared by every worker's searches
 	downloadGate requestGate
 	quota        downloadQuota // guarded by mu
 	mu           sync.Mutex
@@ -147,7 +150,12 @@ func (c *client) logout() {
 }
 
 func (c *client) search(params map[string]string) ([]map[string]any, error) {
-	time.Sleep(1 * time.Second)
+	// Held through a throttled retry too, so queued searches wait it out.
+	release, err := c.searchGate.enter(context.Background(), osSearchSpacing)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 
 	u, _ := url.Parse(c.base + "/subtitles")
 	q := u.Query()

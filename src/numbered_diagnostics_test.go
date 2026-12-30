@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 )
 
 type numberedTestTransport func(*http.Request) (int, string)
@@ -25,6 +27,36 @@ func numberedTestProvider(f numberedTestTransport) *openSubtitlesProvider {
 	p.cl = &client{base: "http://provider.invalid", hc: &http.Client{Transport: f}, token: "token"}
 	p.cl.blocker = &p.blocker
 	return p
+}
+
+// Fetch workers search in parallel but share one API limit of 5 a second.
+func TestOpenSubtitlesSearchesSharePacing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		begin := time.Now()
+		var starts []time.Duration
+		p := numberedTestProvider(func(*http.Request) (int, string) {
+			starts = append(starts, time.Since(begin))
+			if len(starts) == 3 {
+				return http.StatusTooManyRequests, `{}`
+			}
+			return http.StatusOK, `{"data":[]}`
+		})
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() {
+				if _, err := p.cl.search(map[string]string{"query": "Show"}); err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		wg.Wait()
+		// The third is throttled and retried alone before the fourth starts.
+		retry := 2*osSearchSpacing + osRetryDelay
+		want := []time.Duration{0, osSearchSpacing, 2 * osSearchSpacing, retry, retry}
+		if !slices.Equal(starts, want) {
+			t.Fatalf("search starts = %v, want %v", starts, want)
+		}
+	})
 }
 
 func captureNumberedSearchLog(t *testing.T, run func()) string {
