@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"testing"
@@ -200,6 +201,43 @@ func TestOpenSubtitlesBlockedFetchMakesNoCalls(t *testing.T) {
 	}
 	if *hits != 0 {
 		t.Fatalf("blocked fetch made %d HTTP calls, want 0", *hits)
+	}
+}
+
+// The live API answers a download request without an Accept header with its
+// HTML 503 page, while search and login work without one.
+func TestOpenSubtitlesDownloadAcceptsJSON(t *testing.T) {
+	var link string
+	p, _ := osProviderAt(t, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/file":
+			_, _ = w.Write([]byte("subtitle"))
+		case r.Header.Get("Accept") != "application/json":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		default:
+			_, _ = fmt.Fprintf(w, `{"link":%q}`, link)
+		}
+	})
+	link = p.cl.base + "/file"
+
+	name, err := p.DownloadCandidate("1", filepath.Join(t.TempDir(), "x.mkv"))
+	if err != nil || name != "x.srt" {
+		t.Fatalf("download = (%q, %v), want x.srt", name, err)
+	}
+}
+
+// One unusable file must not look like an exhausted quota, which would skip
+// the provider for every other video until midnight.
+func TestOpenSubtitlesInvalidFileIsNotQuota(t *testing.T) {
+	p, _ := osProviderAt(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotAcceptable)
+		_, _ = w.Write([]byte(`{"message":"Invalid file_id"}`))
+	})
+	if _, err := p.DownloadCandidate("1", "/media/x.mkv"); err == nil || errors.Is(err, errDailyLimit) {
+		t.Fatalf("invalid file: err = %v, want a plain failure", err)
+	}
+	if until, blocked := p.blocker.deadline(); blocked {
+		t.Fatalf("invalid file blocked the provider until %s", until)
 	}
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -86,6 +87,10 @@ func (c *client) requestDownload(ctx context.Context, fileID int, blocker *daily
 		// Classify quota before cooling off or replaying anything. The body
 		// is for classification only; it may contain private provider details.
 		data, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		if bytes.Contains(data, []byte("Invalid file_id")) {
+			// Also a 406, but about this one file, not the quota.
+			return "", fmt.Errorf("opensubtitles %s: invalid file id", osRequestLink)
+		}
 		if resp.StatusCode == http.StatusNotAcceptable || isDailyLimit(resp.StatusCode, data) {
 			until := resetDeadline(data, time.Now())
 			if blocker.set(until) {

@@ -69,6 +69,8 @@ func (c *client) doWithToken(req *http.Request, token string) (*http.Response, e
 	req.Header.Set("Api-Key", c.apiKey)
 	req.Header.Set("User-Agent", appName)
 	req.Header.Set("Content-Type", "application/json")
+	// Without it, POST /download answers with an HTML 503 page.
+	req.Header.Set("Accept", "application/json")
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
