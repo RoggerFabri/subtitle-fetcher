@@ -340,7 +340,7 @@ func (p *openSubtitlesProvider) SearchSubtitles(videoPath, show string, keywords
 	if p.blocker.blocked(time.Now()) {
 		return nil, errDailyLimit
 	}
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)
 
@@ -437,7 +437,7 @@ func (p *openSubtitlesProvider) FetchSubtitle(videoPath, show string, keywords [
 		printMu.Unlock()
 		return false, "quota"
 	}
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	epTitle := episodeTitleFromStem(stem)
 	type strategy struct {

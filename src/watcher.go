@@ -169,7 +169,7 @@ func (w *mediaWatcher) processFile(videoPath string) {
 
 	var season, episode *int
 	if mediaType == "series" {
-		stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+		stem := episodeStem(videoPath)
 		if s, ep, ok := parseSeasonEpisode(stem); ok {
 			season = &s
 			episode = &ep

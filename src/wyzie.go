@@ -100,7 +100,7 @@ func (p *wyzieProvider) FetchSubtitle(videoPath, show string, keywords []string,
 		return false, "skipped"
 	}
 
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	season, episode, hasSE := parseSeasonEpisode(stem)
 
 	// For specials/OVA: no reliable S+E or season=0 — search without season/episode constraints.
@@ -186,7 +186,7 @@ func (p *wyzieProvider) SearchSubtitles(videoPath, show string, keywords []strin
 	if imdbID == "" {
 		return nil, nil
 	}
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	season, episode, hasSE := parseSeasonEpisode(stem)
 	isSpecial := mediaType == "series" && (!hasSE || season == 0)
 

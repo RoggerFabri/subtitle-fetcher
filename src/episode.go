@@ -30,18 +30,26 @@ type episodeRef struct {
 const (
 	epBefore = `(?i)(?:^|[^0-9A-Za-z])`
 	epAfter  = `(?:[^0-9A-Za-z]|$)`
+	epGap    = `[ ._-]*` // S01 E01, S01.E01, S01 - E01
 )
 
 var (
-	// S01E39-E40 / S01E39-40, optional E before the second number.
-	epRangeRe = regexp.MustCompile(epBefore + `S(\d{1,4})E(\d{1,4})-E?(\d{1,4})` + epAfter)
-	// S01E13 single, S01E39E40 concatenated bundle.
-	epBundleRe = regexp.MustCompile(epBefore + `S(\d{1,4})(E\d{1,4}(?:[ ._]*E\d{1,4})*)` + epAfter)
+	// S01E39-E40 / S01E39-40, optional E before the second number. A plain
+	// second number needs a full boundary, or "S01E01-10bit" would be a range.
+	epRangeRe = regexp.MustCompile(epBefore + `S(\d{1,4})` + epGap + `E(\d{1,4})-(?:E(\d{1,4})(?:[^0-9]|$)|(\d{1,4})` + epAfter + `)`)
+	// S01E13 single, S01E39E40 concatenated bundle, with an optional release
+	// version (S01E13v2). A title may follow without a separator (S01E04Loves).
+	epBundleRe = regexp.MustCompile(epBefore + `S(\d{1,4})` + epGap + `(E\d{1,4}(?:[ ._]*E\d{1,4})*)(?:[^0-9]|$)`)
 	epNumRe    = regexp.MustCompile(`(?i)E(\d+)`)
 	// 1x05 / 11x05. The season is capped at two digits, so 1920x1080-style
 	// resolutions never match; the left boundary makes a full 11x05 parse as
 	// season 11, never as "1x05" inside it.
 	epNxNRe = regexp.MustCompile(epBefore + `(\d{1,2})x(\d{1,4})` + epAfter)
+	// Season 1 Episode 3 / Season 01 - Ep.03. "Episode 1-8" is a pack, not
+	// episode 1, so a hyphen glued to another number does not end the token.
+	epWordsRe = regexp.MustCompile(epBefore + `Season[ ._-]*(\d{1,4})[ ._,-]*Ep(?:isode)?[ ._-]*(\d{1,4})(?:[^0-9A-Za-z-]|-[^0-9]|$)`)
+
+	versionRe = regexp.MustCompile(`(?i)^v\d(?:[^0-9A-Z]|$)`)
 
 	// Quality/codec/release tags that end an episode title ("1080p", "x265",
 	// "WEBRip"). A codec glued to its release group ("x265-iVy") counts when
@@ -57,7 +65,11 @@ func parseEpisodeRef(name string) episodeRef {
 	if m := epRangeRe.FindStringSubmatchIndex(name); m != nil {
 		season, _ := strconv.Atoi(name[m[2]:m[3]])
 		from, _ := strconv.Atoi(name[m[4]:m[5]])
-		to, _ := strconv.Atoi(name[m[6]:m[7]])
+		last := m[6:8]
+		if last[0] < 0 {
+			last = m[8:10]
+		}
+		to, _ := strconv.Atoi(name[last[0]:last[1]])
 		if from > to {
 			from, to = to, from
 		}
@@ -70,7 +82,7 @@ func parseEpisodeRef(name string) episodeRef {
 		} else {
 			episodes = append(episodes, to) // endpoints only; multi stays true
 		}
-		return episodeRef{season: season, episodes: episodes, multi: to > from, ok: true, end: m[7]}
+		return episodeRef{season: season, episodes: episodes, multi: to > from, ok: true, end: last[1]}
 	}
 	if m := epBundleRe.FindStringSubmatchIndex(name); m != nil {
 		season, _ := strconv.Atoi(name[m[2]:m[3]])
@@ -79,14 +91,26 @@ func parseEpisodeRef(name string) episodeRef {
 			e, _ := strconv.Atoi(em[1])
 			episodes = append(episodes, e)
 		}
-		return episodeRef{season: season, episodes: episodes, multi: len(episodes) > 1, ok: true, end: m[5]}
+		end := m[5] + versionSuffixLen(name[m[5]:])
+		return episodeRef{season: season, episodes: episodes, multi: len(episodes) > 1, ok: true, end: end}
 	}
-	if m := epNxNRe.FindStringSubmatchIndex(name); m != nil {
-		season, _ := strconv.Atoi(name[m[2]:m[3]])
-		episode, _ := strconv.Atoi(name[m[4]:m[5]])
-		return episodeRef{season: season, episodes: []int{episode}, ok: true, end: m[5]}
+	for _, re := range []*regexp.Regexp{epNxNRe, epWordsRe} {
+		if m := re.FindStringSubmatchIndex(name); m != nil {
+			season, _ := strconv.Atoi(name[m[2]:m[3]])
+			episode, _ := strconv.Atoi(name[m[4]:m[5]])
+			return episodeRef{season: season, episodes: []int{episode}, ok: true, end: m[5]}
+		}
 	}
 	return episodeRef{}
+}
+
+// versionSuffixLen is the length of a release version glued to an episode
+// number ("v2" in "S01E03v2"), which is not part of the title.
+func versionSuffixLen(rest string) int {
+	if versionRe.MatchString(rest) {
+		return 2
+	}
+	return 0
 }
 
 // multiEpisode reports whether the stem encodes more than one episode

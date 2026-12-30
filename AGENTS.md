@@ -72,6 +72,8 @@ docker-compose.yaml
 | `db.go` | SQLite schema, migrations, `upsertMedia`, `upsertFile`; respects `DB_PATH` env var |
 | `scanner.go` | Recursive FS walk; writes scan results to DB |
 | `media.go` | Video file discovery, subtitle sidecar detection, `subtitlePath` |
+| `episode.go` | `parseEpisodeRef`: explicit season/episode tokens in file and release names, and matching between them |
+| `episode_infer.go` | `episodeStem`: the one way to number a local video; falls back to comparing the files of a `Season 1` folder (`Show - 03`). Never used on release names |
 | `fetch.go` | `subtitleProvider` interface, `SubtitleCandidate` struct, `fetchWithProviders`, ZIP extraction |
 | `cooldown.go` | `dailyBlocker`: per-provider daily-quota cooldown (SubDL/Wyzie), `reset_at` parsing, daily-vs-burst 429 detection |
 | `retry.go` | Retry queue: `retryBackoff`/`retryDue` (24 h→30 d, terminal at 6 attempts), `sweepRetryable` hooked into the auto-scan |
@@ -97,7 +99,7 @@ Stored in `data/` next to the binary by default. Override with `DB_PATH` env var
 `scanner.go` skips folders whose contents are unchanged since the last scan. Each media folder stores a directory signature in `media.scan_sig`:
 
 - **Movie:** the folder's own mtime (changes when a video/subtitle is added or removed).
-- **Series:** a composite of every season folder's name + mtime (the show-root mtime alone misses episode-level changes one level down).
+- **Series:** a composite of every season folder's name + mtime (the show-root mtime alone misses episode-level changes one level down), prefixed with `seriesSigVersion`; raise it when episode numbering changes so every folder is re-read once.
 
 On rescan, `scanEntryFS` computes the current signature and, if it matches `scan_sig`, returns `skipped` without reading the (network-bound) folder contents. Skipped folders still have their known file paths re-marked as "seen" via `loadPriorScanState` so `pruneStale` doesn't delete them. The signature relies on the filesystem updating directory mtime on entry add/remove (standard POSIX / CIFS / NFS behavior).
 

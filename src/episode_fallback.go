@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -268,7 +267,7 @@ func numberedSubtitles(rows []map[string]any, stem, imdbID, title string, season
 // Only the ordered provider loop may start this extra search, after its last
 // regular provider misses. A valid catalog nonmatch adds no provider attempt.
 func (p *openSubtitlesProvider) fetchAlternate(videoPath, imdbID string) string {
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	ref := parseEpisodeRef(stem)
 	series, err := strconv.Atoi(strings.TrimPrefix(imdbID, "tt"))
 	var ineligible string

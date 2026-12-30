@@ -96,7 +96,7 @@ func (p *subdlProvider) searchQueries(stem, show, imdbID, mediaType string) iter
 }
 
 func (p *subdlProvider) FetchSubtitle(videoPath, show string, keywords []string, imdbID, mediaType string, printMu *sync.Mutex) (bool, string) {
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	logResult := func(message string) {
 		printMu.Lock()
 		fmt.Printf("[subdl] %s: %s\n", filepath.Base(videoPath), message)
@@ -270,7 +270,7 @@ func (p *subdlProvider) SearchSubtitles(videoPath, show string, keywords []strin
 }
 
 func (p *subdlProvider) searchSubtitlesContext(ctx context.Context, videoPath, show string, _ []string, imdbID, mediaType string) ([]SubtitleCandidate, error) {
-	stem := strings.TrimSuffix(filepath.Base(videoPath), filepath.Ext(videoPath))
+	stem := episodeStem(videoPath)
 	seen := map[string]bool{}
 	var out []SubtitleCandidate
 	for params := range p.searchQueries(stem, show, imdbID, mediaType) {
@@ -333,12 +333,11 @@ func (p *subdlProvider) DownloadCandidate(handle, videoPath string) (string, err
 	if err != nil {
 		return "", err
 	}
-	base := strings.TrimSuffix(videoPath, filepath.Ext(videoPath))
-	srt, err := extractPickedSRT(data, filepath.Base(base))
+	srt, err := extractPickedSRT(data, episodeStem(videoPath))
 	if err != nil {
 		return "", err
 	}
-	outPath := base + ".srt"
+	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
 	if err := os.WriteFile(outPath, srt, 0o644); err != nil {
 		return "", err
 	}

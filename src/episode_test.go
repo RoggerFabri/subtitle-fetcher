@@ -42,6 +42,18 @@ func TestParseSeasonEpisodeBoundaries(t *testing.T) {
 		{"Show.10bit.x265.H264", 0, 0, false},    // codec tags
 		{"House.Rules.1080p", 0, 0, false},       // no token at all
 		{"Show.S00E05", 0, 5, true},              // specials parse as season 0
+		{"Carrie S01 E01", 1, 1, true},           // separated S and E
+		{"Loki.S01.E01.Glorious.Purpose", 1, 1, true},
+		{"Show - S01 - E02 - Title", 1, 2, true},
+		{"Futurama.S01E04Loves.Labors.Lost", 1, 4, true}, // title glued on
+		{"Show.S01E05v2.1080p", 1, 5, true},
+		{"Show.S01E01-10bit.x265", 1, 1, true}, // codec tag, not a range
+		{"Show Season 1 Episode 3 Hiccups", 1, 3, true},
+		{"Show.Season.02.Ep.13", 2, 13, true},
+		{"Show Season 1 Episodes 1-8", 0, 0, false}, // packs
+		{"Show Season 1 Episode 1-8", 0, 0, false},
+		{"Show Season 1 1080p", 0, 0, false},
+		{"[Judas] Ergo Proxy - 03", 0, 0, false}, // only its folder can tell
 	} {
 		s, e, ok := parseSeasonEpisode(tc.name)
 		if s != tc.season || e != tc.episode || ok != tc.ok {
@@ -60,6 +72,9 @@ func TestMultiEpisode(t *testing.T) {
 		{"Show.S01E39-E40", true},
 		{"Show.S01E39E41", true},
 		{"Show.S01E01-E03", true},
+		{"Show.S01 E01-E03", true},
+		{"Show.S01E01-E03Title", true},
+		{"Show.S01E01-10bit", false},
 		{"Show.S01E39", false},
 		{"Show.S01E139", false},
 		{"Show.1x05", false},
@@ -85,6 +100,9 @@ func TestEpisodeCompatible(t *testing.T) {
 		{"Show.1x05", "Show.11x05", false},
 		{"Show.11x05", "Show.1x05", false},
 		{"Show.S02E13", "Show.S01E13", false},
+		{"Carrie S01 E01", "Carrie.S01E01.1080p", true},
+		{"Carrie S01 E01", "Carrie.S01.E02.1080p", false},
+		{"Show.S01E03", "Show Season 1 Episode 4", false},
 		// Unnumbered releases: only for a normal single numbered target.
 		{"Show.S01E13", "Peppa Pig Hiccups 1080p", true},
 		{"Show.S00E05", "Peppa Pig Special", false},  // specials excluded
@@ -115,6 +133,9 @@ func TestEpisodeTitleFromStem(t *testing.T) {
 		{"Show.S01E02(1080p Web x265)", ""},
 		{"Show.S01E03.Hiccups.1080p.WEB.x265", "Hiccups"},
 		{"Show.1x05.Hiccups", "Hiccups"},
+		{"Futurama.S01E04Loves.Labors.Lost.in.Space.DVDRip.x264", "Loves Labors Lost in Space"},
+		{"Show.S01E05v2.Hiccups.1080p", "Hiccups"},
+		{"Show Season 1 Episode 3 Hiccups 1080p", "Hiccups"},
 		{"Peppa Pig - S01E05 - Hiccups 1080p", "Hiccups"},
 		{"peppa_pig_s01e05_hiccups", "hiccups"},
 		{"Show.S01E13.1080p.WEBRip.x265", ""}, // metadata only

@@ -259,6 +259,10 @@ func scanMovieFS(dir, priorSig string) ([]fileResult, string, bool, error) {
 	return files, sig, false, nil
 }
 
+// seriesSigVersion starts every series signature. Raise it when episode
+// numbering changes, so unchanged folders are read once more after an upgrade.
+const seriesSigVersion = "v2;"
+
 // scanSeriesFS reads a series folder. A series' files live one level deeper, in
 // season folders, so the season folders alone are not the whole signature:
 // files placed in the show root — tvshow.nfo, poster art — change only the
@@ -295,6 +299,7 @@ func scanSeriesFS(dir, priorSig string) ([]fileResult, string, bool, error) {
 	if rootSig != "" {
 		sig = "root=" + rootSig + ";" + sig
 	}
+	sig = seriesSigVersion + sig
 	if priorSig != "" && priorSig == sig {
 		return nil, sig, true, nil
 	}
@@ -308,12 +313,16 @@ func scanSeriesFS(dir, priorSig string) ([]fileResult, string, bool, error) {
 			continue
 		}
 		names := dirEntryNameSet(eps)
+		inferred := inferEpisodeStems(seasonNum, videoStems(eps))
 		for _, fe := range eps {
 			if fe.IsDir() || !videoExts[strings.ToLower(filepath.Ext(fe.Name()))] {
 				continue
 			}
 			path := filepath.Join(sd.path, fe.Name())
 			stem := strings.TrimSuffix(fe.Name(), filepath.Ext(fe.Name()))
+			if numbered, ok := inferred[stem]; ok {
+				stem = numbered
+			}
 			_, ep, hasSE := parseSeasonEpisode(stem)
 
 			subName := subtitleNameFor(fe.Name(), names)
