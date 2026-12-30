@@ -14,6 +14,41 @@ test('a complete library keeps retries accessible without offering a bulk fetch'
   await expect(page.getByRole('complementary', { name: 'Automatic retries' })).toBeVisible();
 });
 
+for (const viewport of [{ width: 1280, height: 800 }, { width: 320, height: 568 }]) {
+  test(`a run of failures keeps the newest three notices without scrolling at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openLibrary(page);
+    await page.evaluate(async () => {
+      const { toast } = await import('/js/utils.js');
+      for (let i = 1; i <= 8; i++) {
+        toast(`"Long Series Name ${i}": No subtitles found. Try Choose… to search by hand, or check the IMDb id.`, { type: 'error' });
+      }
+    });
+    const notices = page.locator('#toasts .toast');
+    await expect(notices).toHaveCount(3);
+    await expect(notices.first()).toContainText('Name 6');
+    await expect(notices.last()).toContainText('Name 8');
+    for (const notice of await notices.all()) await expect(notice).toBeInViewport({ ratio: 1 });
+    const host = await page.locator('#toasts').evaluate(el => ({
+      overflow: getComputedStyle(el).overflowY, hidden: el.scrollHeight - el.clientHeight }));
+    expect(host).toEqual({ overflow: 'visible', hidden: 0 });
+  });
+}
+
+test('a repeated notice replaces the earlier one, and dismissing still works', async ({ page }) => {
+  await openLibrary(page);
+  await page.evaluate(async () => {
+    const { toast } = await import('/js/utils.js');
+    toast('Same failure', { type: 'error' });
+    toast('Other failure', { type: 'error' });
+    toast('Same failure', { type: 'error' });
+  });
+  const notices = page.locator('#toasts .toast');
+  await expect(notices).toHaveText(['Other failure', 'Same failure']);
+  await notices.last().getByRole('button', { name: 'Dismiss' }).click();
+  await expect(notices).toHaveText(['Other failure']);
+});
+
 test('cancelling fetch all restores focus without starting a download', async ({ page }) => {
   await openLibrary(page);
   const requests = [];

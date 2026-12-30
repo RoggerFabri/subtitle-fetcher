@@ -353,7 +353,6 @@ small, .text-small { font-size: var(--fs-14); }
   width: min(400px, calc(100vw - 2 * var(--s-4)));
   pointer-events: none;
 }
-.toasts:has(> :nth-child(2)) { max-height: 40dvh; overflow-y: auto; }
 .toast {
   display: flex; align-items: flex-start; gap: var(--s-2);
   padding: var(--s-3) var(--s-2) var(--s-3) var(--s-4);

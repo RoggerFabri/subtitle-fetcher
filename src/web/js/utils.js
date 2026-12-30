@@ -46,6 +46,8 @@ export function setBusy(button, busy) {
 }
 
 const TOAST_MS = 4000;
+// Errors stay until dismissed, so the stack needs a cap: the newest ones win.
+const MAX_TOASTS = 3;
 
 export function toast(message, { type = 'success', timeout } = {}) {
   const host = document.getElementById('toasts');
@@ -65,6 +67,10 @@ export function toast(message, { type = 'success', timeout } = {}) {
   };
   close.addEventListener('click', dismiss);
   el.append(text, close);
+  for (const old of [...host.children]) {
+    if (old.firstElementChild.textContent === text.textContent) old.remove();
+  }
+  while (host.children.length >= MAX_TOASTS) host.firstElementChild.remove();
   host.append(el);
   requestAnimationFrame(() => el.classList.add('is-shown'));
   const ms = timeout ?? (type === 'error' ? 0 : TOAST_MS);
