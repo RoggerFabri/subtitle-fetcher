@@ -154,6 +154,7 @@ test('nextDraft keeps a dirty draft, resets a clean one when settings change', (
 test('testResultText formats the three provider-test outcomes', () => {
   assert.equal(testResultText('opensubtitles', { ok: true, remaining_downloads: 20 }),
     'Connected. 20 downloads left today.');
+  assert.equal(testResultText('opensubtitles', { ok: true }), 'Connected.', 'allowance not known yet');
   assert.equal(testResultText('subdl', { ok: true, results: 1 }), 'Connected.');
   assert.equal(testResultText('wyzie', { ok: false, error: 'API key not configured' }),
     "Couldn't connect: API key not configured");

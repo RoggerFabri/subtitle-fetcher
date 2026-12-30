@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 )
 
 func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
@@ -77,13 +78,7 @@ func (s *server) handleTestConnection(w http.ResponseWriter, r *http.Request) {
 				jsonOK(w, map[string]any{"ok": false, "error": err3.Error()})
 				return
 			}
-			jsonOK(w, map[string]any{
-				"ok":                  true,
-				"level":               info.Level,
-				"remaining_downloads": info.RemainingDownloads,
-				"allowed_downloads":   info.AllowedDownloads,
-				"vip":                 info.VIP,
-			})
+			jsonOK(w, s.openSubtitlesStatus(info))
 			return
 		}
 	}
@@ -110,13 +105,7 @@ func (s *server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 			jsonOK(w, map[string]any{"ok": false, "error": err.Error()})
 			return
 		}
-		jsonOK(w, map[string]any{
-			"ok":                  true,
-			"level":               info.Level,
-			"remaining_downloads": info.RemainingDownloads,
-			"allowed_downloads":   info.AllowedDownloads,
-			"vip":                 info.VIP,
-		})
+		jsonOK(w, s.openSubtitlesStatus(info))
 	case "subdl":
 		p := s.subDL()
 		if p == nil {
@@ -154,6 +143,21 @@ func (s *server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 	default:
 		jsonError(w, "unknown provider: "+providerName, http.StatusBadRequest)
 	}
+}
+
+// openSubtitlesStatus is a successful connection test. remaining_downloads is
+// present only once a download has revealed the real allowance.
+func (s *server) openSubtitlesStatus(info *userInfo) map[string]any {
+	status := map[string]any{"ok": true, "level": info.Level, "vip": info.VIP}
+	s.osProviderMu.Lock()
+	p := s.osProvider
+	s.osProviderMu.Unlock()
+	if p != nil {
+		if left, known := p.downloadsLeft(time.Now()); known {
+			status["remaining_downloads"] = left
+		}
+	}
+	return status
 }
 
 // The Settings probe, picker and batch workers share the same request budget.

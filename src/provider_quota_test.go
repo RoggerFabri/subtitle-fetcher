@@ -226,6 +226,58 @@ func TestOpenSubtitlesDownloadAcceptsJSON(t *testing.T) {
 	}
 }
 
+func TestOpenSubtitlesDownloadsLeft(t *testing.T) {
+	now := time.Now()
+	reset := now.Add(time.Hour).UTC()
+	body := fmt.Sprintf(`{"requests":66,"remaining":34,"reset_time_utc":%q`, reset.Format(time.RFC3339Nano))
+	var link string
+	p, _ := osProviderAt(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/file" {
+			_, _ = w.Write([]byte("subtitle"))
+			return
+		}
+		_, _ = fmt.Fprintf(w, `%s,"link":%q}`, body, link)
+	})
+	link = p.cl.base + "/file"
+	s := newTestServer(t)
+	s.osProvider = p
+	check := func(step string, at time.Time, want int, wantKnown bool) {
+		t.Helper()
+		if left, known := p.downloadsLeft(at); left != want || known != wantKnown {
+			t.Errorf("%s: downloadsLeft = (%d, %v), want (%d, %v)", step, left, known, want, wantKnown)
+		}
+	}
+	download := func() {
+		t.Helper()
+		if _, err := p.DownloadCandidate("1", filepath.Join(t.TempDir(), "x.mkv")); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, present := s.openSubtitlesStatus(&userInfo{})["remaining_downloads"]; present {
+		t.Error("the connection test reported a number before any download")
+	}
+	check("before any download", now, 0, false)
+	download()
+	check("after a download", now, 34, true)
+	if got := s.openSubtitlesStatus(&userInfo{})["remaining_downloads"]; got != 34 {
+		t.Errorf("connection test reports %v, want 34", got)
+	}
+	check("after the reset", reset, 100, true)
+
+	body = `{"message":"ok"` // no counters: keep the last known ones
+	download()
+	check("reply without counters", now, 34, true)
+
+	body = `{"requests":67,"remaining":33,"reset_time_utc":""`
+	download()
+	check("unreadable reset time", now, 33, true)
+	check("unreadable reset time, next day", nextUTCMidnight(time.Now()), 100, true)
+
+	p.blocker.set(reset)
+	check("daily limit reached", now, 0, true)
+}
+
 // One unusable file must not look like an exhausted quota, which would skip
 // the provider for every other video until midnight.
 func TestOpenSubtitlesInvalidFileIsNotQuota(t *testing.T) {

@@ -27,6 +27,32 @@ func (p *openSubtitlesProvider) transientDeadlineAt(now time.Time) (time.Time, b
 	return cl.downloadGate.deadlineAt(now)
 }
 
+// downloadQuota is the allowance stated by the last /download reply.
+type downloadQuota struct {
+	allowed, remaining int
+	reset              time.Time
+}
+
+// downloadsLeft reports how many downloads OpenSubtitles still allows today,
+// and false until a download has revealed the allowance.
+func (p *openSubtitlesProvider) downloadsLeft(now time.Time) (int, bool) {
+	if p.blocker.blocked(now) {
+		return 0, true
+	}
+	p.mu.Lock()
+	cl := p.cl
+	p.mu.Unlock()
+	if cl == nil {
+		return 0, false
+	}
+	cl.mu.Lock()
+	defer cl.mu.Unlock()
+	if !now.Before(cl.quota.reset) {
+		return cl.quota.allowed, cl.quota.allowed > 0
+	}
+	return cl.quota.remaining, true
+}
+
 func (c *client) download(ctx context.Context, fileID int, blocker *dailyBlocker) ([]byte, error) {
 	if c.blocker != nil {
 		blocker = c.blocker
@@ -110,10 +136,22 @@ func (c *client) requestDownload(ctx context.Context, fileID int, blocker *daily
 	}
 
 	var result struct {
-		Link string `json:"link"`
+		Link      string `json:"link"`
+		Requests  int    `json:"requests"`
+		Remaining *int   `json:"remaining"`
+		Reset     string `json:"reset_time_utc"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return "", safeOpenSubtitlesError(osRequestLink, "invalid link response", err)
+	}
+	if result.Remaining != nil {
+		reset, err := time.Parse(time.RFC3339, result.Reset)
+		if err != nil {
+			reset = nextUTCMidnight(time.Now())
+		}
+		c.mu.Lock()
+		c.quota = downloadQuota{result.Requests + *result.Remaining, *result.Remaining, reset}
+		c.mu.Unlock()
 	}
 	if result.Link == "" {
 		return "", fmt.Errorf("opensubtitles %s response did not contain a link", osRequestLink)

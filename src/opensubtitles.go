@@ -33,6 +33,7 @@ type client struct {
 	// skip the HTTP round trip entirely until the quota resets.
 	blocker      *dailyBlocker
 	downloadGate requestGate
+	quota        downloadQuota // guarded by mu
 	mu           sync.Mutex
 }
 
@@ -192,13 +193,12 @@ func (c *client) search(params map[string]string) ([]map[string]any, error) {
 	return result.Data, nil
 }
 
+// The endpoint's download counters are left out on purpose: they said 0 of 20
+// left while /download still had 34 of 100. downloadQuota has the real ones.
 type userInfo struct {
-	UserID             int    `json:"user_id"`
-	Level              string `json:"level"`
-	AllowedDownloads   int    `json:"allowed_downloads"`
-	RemainingDownloads int    `json:"remaining_downloads"`
-	DownloadsCount     int    `json:"downloads_count"`
-	VIP                bool   `json:"vip"`
+	UserID int    `json:"user_id"`
+	Level  string `json:"level"`
+	VIP    bool   `json:"vip"`
 }
 
 func (c *client) getUser() (*userInfo, error) {
