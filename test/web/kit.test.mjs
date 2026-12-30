@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { artURL, fallbackTile, observeLazy, pumpArt } from '../../src/web/js/screens/views/kit.js';
+import { artURL, fallbackTile, hydrateCovers, observeLazy, pumpArt } from '../../src/web/js/screens/views/kit.js';
 
 // fetch stub: counts calls, resolves with a canned {items:[...]} body.
 function stubFetch(items) {
@@ -90,6 +90,78 @@ test('fallbackTile shows initials and a stable per-name hue', () => {
   assert.equal(hueA, hueOf(fallbackTile('Cold Case Garden')), 'same name, same hue');
   assert.notEqual(hueA, hueOf(fallbackTile('Some Other Title')), 'different name, different hue');
   assert.ok(hueA >= 0 && hueA < 360);
+});
+
+const initialsOf = (name) => fallbackTile(name).match(/>([^<]*)</)[1];
+
+test('fallbackTile initials ignore the year suffix and punctuation', () => {
+  const cases = {
+    'Dreams (2019)': 'D',
+    'Dreams(2019)': 'D',
+    'Cold Case (2019)': 'CC',
+    '(500) Days of Summer (2009)': '5D',
+    'Fast & Furious (2009)': 'FF',
+    '1917 (2019)': '1',
+    'Élite (2018)': 'É',
+    '  Dreams   (2019)  ': 'D',
+    'the matrix (1999)': 'TM',
+    'Lord of the Rings (2001)': 'LO',
+    "'Salem's Lot (1979)": 'SL',
+    '[REC] (2007)': 'R',
+    '千と千尋の神隠し (2001)': '千',
+  };
+  for (const [name, want] of Object.entries(cases)) assert.equal(initialsOf(name), want, name);
+});
+
+test('fallbackTile drops only a trailing year in parentheses', () => {
+  const cases = {
+    'Blade Runner 2049 (2017)': 'BR',
+    'Apollo 13 (1995)': 'A1',
+    '2012 (2009)': '2',
+    'Dreams 2019': 'D2',
+    'Dreams (Uncut)': 'DU',
+    'Dreams (2019) Extended': 'D2',
+    '(2019)': '2',
+  };
+  for (const [name, want] of Object.entries(cases)) assert.equal(initialsOf(name), want, name);
+});
+
+test('fallbackTile renders an empty tile when the name has no letter or digit', () => {
+  for (const name of [undefined, null, '', '   ', '???', '... (2020)']) {
+    assert.equal(initialsOf(name), '', String(name));
+  }
+});
+
+test('fallbackTile never lets markup from a name through', () => {
+  assert.equal(initialsOf('<img src=x> "quoted" (2019)'), 'IS');
+});
+
+test('fallbackTile keeps remakes apart: same initials, different hue', () => {
+  const hueOf = (name) => fallbackTile(name).match(/--tile-hue:(\d+)/)[1];
+  assert.equal(initialsOf('Dreams (2019)'), initialsOf('Dreams (2024)'));
+  assert.notEqual(hueOf('Dreams (2019)'), hueOf('Dreams (2024)'));
+});
+
+// Cover slot stub; hydrateCovers is fire-and-forget, so settle its promises.
+async function hydrateCover(id, items, isConnected = true) {
+  stubFetch(items);
+  globalThis.Image = class {};
+  const tile = { dataset: { cover: String(id) }, isConnected, child: 'fallback', replaceChildren(el) { this.child = el; } };
+  hydrateCovers({ querySelectorAll: () => [tile] });
+  await new Promise(resolve => setImmediate(resolve));
+  return tile.child;
+}
+
+test('hydrateCovers replaces the fallback tile with the poster', async () => {
+  const img = await hydrateCover(301, [BACKDROP, POSTER]);
+  assert.equal(img.src, '/api/media/301/art?name=poster.jpg');
+  assert.equal(img.alt, '');
+});
+
+test('hydrateCovers keeps the fallback tile without a poster or once the row is gone', async () => {
+  assert.equal(await hydrateCover(302, []), 'fallback', 'no art');
+  assert.equal(await hydrateCover(303, [BACKDROP]), 'fallback', 'backdrop only');
+  assert.equal(await hydrateCover(304, [POSTER], false), 'fallback', 'detached row');
 });
 
 // IntersectionObserver stub: records observed elements, lets a test fire entries.

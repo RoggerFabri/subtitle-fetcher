@@ -72,11 +72,16 @@ function hash(name) {
   return Math.abs(h);
 }
 
-// Initials markup for a title with no art: gradient hue derived in oklch from
+// Trailing "(2019)" of a folder name; same shape as yearSuffixRe in autoimdb.go.
+const YEAR_SUFFIX = /^(.+?)\s*\(\d{4}\)\s*$/;
+
+// Initials markup for a title with no art: first letter or digit of the first
+// two words, year suffix ignored. The gradient hue is derived in oklch from
 // the name hash, so the same title always gets the same tile.
 export function fallbackTile(name) {
-  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
-  const initials = words.slice(0, 2).map(w => w[0]).join('').toUpperCase();
+  const words = String(name ?? '').replace(YEAR_SUFFIX, '$1').split(/\s+/);
+  const initials = words.map(w => w.match(/[\p{L}\p{N}]/u)?.[0]).filter(Boolean)
+    .slice(0, 2).join('').toUpperCase();
   const hue = hash(String(name ?? '')) % 360;
   return `<div class="view-card-tile" style="--tile-hue:${hue}" aria-hidden="true">${esc(initials)}</div>`;
 }

@@ -30,6 +30,14 @@ test('filtering inside a run hides other files without changing their identities
   assert.match(runHTML([failed], 'all', null), /&lt;movie&gt;/);
 });
 
+test('activity covers show clean initials in the history, run and result views', () => {
+  const dreams = { ...file, media_id: 5, media_name: 'Dreams (2019)' };
+  const cover = /data-cover="5"><div class="view-card-tile"[^>]*>D<\/div>/;
+  assert.match(historyHTML(groupRuns([dreams], 'all', null), now), cover);
+  assert.match(runHTML([dreams], 'all', null), cover);
+  assert.match(resultHTML(dreams, null), cover);
+});
+
 test('provider quota followed by a download is a success, with both attempts visible', () => {
   const html = resultHTML(file);
   assert.match(html, /Show &lt;A&gt;/);

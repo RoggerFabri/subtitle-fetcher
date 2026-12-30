@@ -70,6 +70,13 @@ test('movies and unnumbered files retain their escaped names and failure details
   assert.doesNotMatch(html, /S00E00/);
 });
 
+test('retry covers show clean initials in the queue and detail views', () => {
+  const f = item({ media_type: 'movie', media_name: 'Dreams (2019)', season: null, episode: null });
+  const cover = /data-cover="7"><div class="view-card-tile"[^>]*>D<\/div>/;
+  assert.match(queueHTML([f], retrySummary([f])), cover);
+  assert.match(detailHTML(f), cover);
+});
+
 test('empty retry queue does not imply full subtitle coverage', () => {
   assert.match(queueHTML([], retrySummary([])), /No retries scheduled[\s\S]*Fetch/);
 });
