@@ -25,6 +25,12 @@ export const PROVIDERS = {
     keyUrl: 'https://sub.wyzie.io/redeem',
     note: 'Needs an IMDb id to find subtitles.',
   },
+  subsource: {
+    label: 'SubSource',
+    fields: [{ key: 'apiKey', label: 'API key' }],
+    keyUrl: 'https://subsource.net/api-docs',
+    note: 'Free key: 7,200 requests a day. Searches by season; the episode is matched inside the download.',
+  },
 };
 
 export const AUTO_SCAN_OPTIONS = [

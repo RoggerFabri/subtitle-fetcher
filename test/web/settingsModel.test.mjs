@@ -191,3 +191,20 @@ test('afterSave keeps the edited draft when the reload failed, else resets to se
   assert.deepEqual(reset.draft, toDraft(sample));
   assert.equal(reset.dirty, false);
 });
+
+test('PROVIDERS describes SubSource and its section round-trips', () => {
+  assert.deepEqual(PROVIDERS.subsource.fields.map(f => f.key), ['apiKey']);
+  assert.equal(PROVIDERS.subsource.keyUrl, 'https://subsource.net/api-docs');
+
+  const withSub = {
+    ...sample,
+    provider_order: ['opensubtitles', 'subdl', 'wyzie', 'subsource'],
+    subsource: { enabled: true, api_key: 'ss-key' },
+  };
+  const draft = toDraft(withSub);
+  assert.deepEqual(draft.providers.subsource, { enabled: true, apiKey: 'ss-key' });
+  assert.deepEqual(toPayload(draft).subsource, { enabled: true, api_key: 'ss-key' });
+  // An order that predates subsource stays as the server sent it: the
+  // migration that appends the new provider happens server-side.
+  assert.deepEqual(toDraft(sample).order, ['opensubtitles', 'subdl', 'wyzie']);
+});

@@ -80,6 +80,7 @@ docker-compose.yaml
 | `opensubtitles.go` | OpenSubtitles REST API client + `subtitleProvider` implementation |
 | `subdl.go` | SubDL API client + `subtitleProvider` implementation |
 | `wyzie.go` | Wyzie API client + `subtitleProvider` implementation |
+| `subsource.go` | SubSource API client + `subtitleProvider` implementation |
 | `imdb.go` | IMDB suggestion API; `discoverIMDBID`, `fetchIMDBSuggestions`, `IMDBSuggestion` |
 | `nfo.go` | Kodi/Jellyfin `.nfo` parser (`parseNFO`, `nfoData`, `findNFO`, `parseMediaNFO`); extracts IMDB id, year, airing status at scan time |
 | `server_nfo.go` | `GET /api/media/{id}/nfo` — parsed metadata + raw XML for the viewer modal |
@@ -92,7 +93,7 @@ Stored in `data/` next to the binary by default. Override with `DB_PATH` env var
 
 - `media(id, path, name, type, imdb_id, last_scanned, scan_sig, nfo_path, year, air_status, added_at)` — one row per movie/series folder. `nfo_path`/`year`/`air_status` are populated from the folder's `.nfo` during scan (`air_status` = series Continuing/Ended). `added_at` is set once, on first insert, and never updated — the basis for "new since last seen".
 - `files(id, media_id, path, season, episode, has_subtitle, subtitle_name, sub_attempts, sub_last_attempt, sub_last_outcome, sub_retry_at, sub_deferrals, last_seen, added_at)` — one row per video file. `added_at` (insert-only) marks when an episode first appeared, driving the per-show "+N new" episode badge. `sub_*` is the retry-queue state: attempts, last failure (RFC3339 UTC), its outcome (`none`/`error`), a deferral override and the count of deferrals in a row; a manual subtitle delete resets them.
-- `settings(key, value)` — provider credentials, order, toggles, and `library_seen_at` (the "seen everything up to here" timestamp for new-item detection).
+- `settings(key, value)` — provider credentials, order, toggles, and `library_seen_at` (the "seen everything up to here" timestamp for new-item detection). A stored `provider_order` predating a catalog provider is migrated on read: `normalizeProviderOrder` (`server_settings.go`) appends any missing known provider, so adding one never requires touching existing installations.
 
 ### Incremental scanning
 
@@ -167,6 +168,8 @@ SubDL / Wyzie: a 429 whose body marks a **daily** quota (subdl `daily_limit`; wy
 Wyzie: every request (search or download) goes through one gate on the cached provider, starting at least 1 s after the previous one across all fetch workers. Auto-fetch tries up to three distinct download links, best match first; a download answering 404 "No subtitles found" (a dead link) lets the next one try, and only those dead links leave the outcome at "none". Any other download failure stops at once as "error". Wyzie's AI translations (`machine`/`ai: true`, served from `/translate`) are dropped from every search, so neither auto-fetch nor the picker uses them.
 
 SubDL counts searches (`api.subdl.com`) and downloads (`dl.subdl.com`, 50 a day on a free key) separately, so each has its own gate and daily blocker. After `api_download_limit_exceeded` searches go on: a file without a match is settled, one with a match ends as "quota" and waits for the reset.
+
+SubSource: every request (search or download) goes through one gate on the cached provider, at least 1 s apart (60 a minute on a free key, 7,200 a day). A daily 429 blocks until the next 00:00 UTC; a burst 429 pauses the gate for its `Retry-After` (60 s fallback). Its search is season-level — one entry per season, no episode parameter — so the episode is matched inside the ZIP: packs name members `Show.EpNN...srt`, a token `parseEpisodeRef` deliberately does not read, hence `extractSubsourceSRT`'s local member matcher. Text searches (no IMDb id) are filtered client-side to titles containing the show name, because SubSource's are fuzzy.
 
 SubDL answers `status:false` with "can't find movie or tv" for a title it doesn't have; that is an empty result, so the next query variant (episode title, then show name) still runs and the outcome can be "none".
 

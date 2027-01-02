@@ -118,6 +118,7 @@ Providers are tried in configured priority order; the first to return a result w
 | [OpenSubtitles](https://www.opensubtitles.com) | Username + password + API key | Downloads pause when the service is overloaded or rate-limited. Daily quotas are handled separately. |
 | [SubDL](https://subdl.com) | API key | Searches start at most once per second, including manual searches and connection tests. A free key allows 50 downloads a day; after that, searches go on and matches wait for the next day. |
 | [Wyzie](https://sub.wyzie.io) | API key | IMDB ID required |
+| [SubSource](https://subsource.net) | API key | Season-level search; the episode is matched inside the ZIP. Free key: 7,200 requests/day. |
 
 Provider credentials, order, and enable/disable toggles are configured from the Settings tab in the web UI and stored in the database.
 
