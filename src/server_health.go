@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -19,7 +18,7 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if orderStr == "" {
 		orderStr = defaults[settingProviderOrder]
 	}
-	order := strings.Split(orderStr, ",")
+	order := normalizeProviderOrder(orderStr)
 
 	providers := map[string]any{}
 	for _, name := range order {
@@ -40,6 +39,8 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 			p["configured"] = k != ""
 		case "wyzie":
 			p["configured"] = getSetting(s.db, settingWyzieApiKey) != ""
+		case "subsource":
+			p["configured"] = getSetting(s.db, settingSubSourceApiKey) != ""
 		}
 		providers[name] = p
 	}
@@ -140,6 +141,19 @@ func (s *server) handleTestProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		jsonOK(w, map[string]any{"ok": true, "results": len(res)})
+	case "subsource":
+		k := getSetting(s.db, settingSubSourceApiKey)
+		if k == "" {
+			jsonOK(w, map[string]any{"ok": false, "error": "API key not configured"})
+			return
+		}
+		p := newSubSourceProvider(k)
+		entries, err := p.searchMovies("0816692", "Interstellar", -1) // Interstellar
+		if err != nil {
+			jsonOK(w, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		jsonOK(w, map[string]any{"ok": true, "results": len(entries)})
 	default:
 		jsonError(w, "unknown provider: "+providerName, http.StatusBadRequest)
 	}
@@ -176,6 +190,22 @@ func (s *server) subDL() *subdlProvider {
 	return s.subdlProv
 }
 
+// The Settings probe, picker and batch workers share the same request budget.
+// Compare the key here so an imported credential also gets a fresh budget.
+func (s *server) subSource() *subsourceProvider {
+	s.provMu.Lock()
+	defer s.provMu.Unlock()
+	key := getSetting(s.db, settingSubSourceApiKey)
+	if key == "" {
+		return nil
+	}
+	if s.subsourceProv == nil || s.subsourceProv.apiKey != key {
+		s.subsourceProv = newSubSourceProvider(key)
+		s.subsourceProv.ctx = s.ctx
+	}
+	return s.subsourceProv
+}
+
 func (s *server) loadProviders() ([]subtitleProvider, error) {
 	defaults := providerDefaults()
 	for k := range defaults {
@@ -190,8 +220,7 @@ func (s *server) loadProviders() ([]subtitleProvider, error) {
 	}
 
 	var out []subtitleProvider
-	for _, name := range strings.Split(order, ",") {
-		name = strings.TrimSpace(name)
+	for _, name := range normalizeProviderOrder(order) {
 		if name == "" {
 			continue
 		}
@@ -225,6 +254,10 @@ func (s *server) loadProviders() ([]subtitleProvider, error) {
 				}
 				p := s.wyzieProv
 				s.provMu.Unlock()
+				out = append(out, p)
+			}
+		case "subsource":
+			if p := s.subSource(); p != nil {
 				out = append(out, p)
 			}
 		}

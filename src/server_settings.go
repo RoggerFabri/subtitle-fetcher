@@ -31,13 +31,40 @@ func shortDuration(d time.Duration) string {
 
 func providerDefaults() map[string]string {
 	return map[string]string{
-		settingProviderOrder:    "opensubtitles,subdl,wyzie",
+		settingProviderOrder:    "opensubtitles,subdl,wyzie,subsource",
 		settingOSEnabled:        "1",
 		settingSubDLEnabled:     "1",
 		settingWyzieEnabled:     "1",
+		settingSubSourceEnabled: "1",
 		settingWorkers:          "5",
 		settingAutoScanInterval: "0",
 	}
+}
+
+// knownProviders is the provider catalog in default priority order.
+var knownProviders = []string{"opensubtitles", "subdl", "wyzie", "subsource"}
+
+// normalizeProviderOrder appends catalog providers missing from a stored
+// order, so an installation whose provider_order predates a new provider
+// still offers it (once, then idempotent). Unknown names are kept as-is.
+func normalizeProviderOrder(orderStr string) []string {
+	order := strings.Split(orderStr, ",")
+	seen := map[string]bool{}
+	out := make([]string, 0, len(knownProviders))
+	for _, name := range order {
+		name = strings.TrimSpace(name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	for _, name := range knownProviders {
+		if !seen[name] {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 func (s *server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +79,7 @@ func (s *server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	if orderStr == "" {
 		orderStr = defaults["provider_order"]
 	}
-	order := strings.Split(orderStr, ",")
+	order := normalizeProviderOrder(orderStr)
 
 	providers := map[string]any{}
 	for _, name := range order {
@@ -68,6 +95,8 @@ func (s *server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 			p["api_key"] = getSetting(s.db, settingSubDLApiKey)
 		case "wyzie":
 			p["api_key"] = getSetting(s.db, settingWyzieApiKey)
+		case "subsource":
+			p["api_key"] = getSetting(s.db, settingSubSourceApiKey)
 		}
 		providers[name] = p
 	}
@@ -146,7 +175,7 @@ func (s *server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Per-provider sections
-	for _, name := range []string{"opensubtitles", "subdl", "wyzie"} {
+	for _, name := range []string{"opensubtitles", "subdl", "wyzie", "subsource"} {
 		enabledKey := name + "_enabled"
 		if raw, ok := body[name]; ok {
 			var sec map[string]any
@@ -190,6 +219,13 @@ func (s *server) handleSaveSettings(w http.ResponseWriter, r *http.Request) {
 						setSetting(s.db, settingWyzieApiKey, v)
 						s.provMu.Lock()
 						s.wyzieProv = nil
+						s.provMu.Unlock()
+					}
+				case "subsource":
+					if v, ok := sec["api_key"].(string); ok && v != "" {
+						setSetting(s.db, settingSubSourceApiKey, v)
+						s.provMu.Lock()
+						s.subsourceProv = nil
 						s.provMu.Unlock()
 					}
 				}

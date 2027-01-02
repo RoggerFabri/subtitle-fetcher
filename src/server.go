@@ -29,6 +29,10 @@ const (
 	settingWyzieEnabled = "wyzie_enabled"
 	settingWyzieApiKey  = "wyzie_api_key"
 
+	// SubSource keys
+	settingSubSourceEnabled = "subsource_enabled"
+	settingSubSourceApiKey  = "subsource_api_key"
+
 	// TMDB metadata (used to backfill NFOs, not a subtitle provider)
 	settingTMDBApiKey = "tmdb_api_key"
 
@@ -61,9 +65,10 @@ type server struct {
 
 	// Cached keyed providers: keeping the instances alive lets their
 	// dailyBlocker cooldown survive across fetch batches.
-	subdlProv *subdlProvider
-	wyzieProv *wyzieProvider
-	provMu    sync.Mutex
+	subdlProv     *subdlProvider
+	wyzieProv     *wyzieProvider
+	subsourceProv *subsourceProvider
+	provMu        sync.Mutex
 
 	ctx    context.Context
 	cancel context.CancelFunc
