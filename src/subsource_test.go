@@ -300,3 +300,83 @@ func TestSubsourceBurstPause(t *testing.T) {
 		t.Fatalf("gate not paused: (%q) after %d calls", outcome2, calls)
 	}
 }
+
+func TestSubsourceSearchCandidates(t *testing.T) {
+	_, video := seasonDir(t, 9, 10)
+	p := subsourceTestProvider(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/movies/search"):
+			return jsonTestResponse(ergoIMDBSearch), nil
+		case strings.HasSuffix(r.URL.Path, "/subtitles"):
+			return jsonTestResponse(`{"success":true,"data":[
+ {"subtitleId":339735,"language":"english","downloads":4120,"releaseInfo":["Arigatou.Ergo.Proxy.480p.[x264.AAC].Dual-Audio"]},
+ {"subtitleId":339736,"language":"english","releaseInfo":["Ergo.Proxy.S01E10.720p"]},
+ {"subtitleId":339737,"language":"german","releaseInfo":["Ergo.Proxy.German"]}],
+ "pagination":{"page":1,"pages":1}}`), nil
+		}
+		return jsonTestResponse(`{"success":false}`), nil
+	})
+	cands, err := p.SearchSubtitles(video, "Ergo Proxy", nil, "0791205", "series")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(cands) != 2 {
+		t.Fatalf("got %d candidates (%+v), want 2 english rows", len(cands), cands)
+	}
+	c := cands[0]
+	if c.Provider != "subsource" || c.Token != "subsource:339735" || c.Language != "en" ||
+		c.Name != "Arigatou.Ergo.Proxy.480p.[x264.AAC].Dual-Audio" || c.Downloads != 4120 || c.Format != "srt" {
+		t.Fatalf("candidate = %+v", c)
+	}
+}
+
+func TestSubsourceSearchNoIMDB(t *testing.T) {
+	calls := 0
+	p := subsourceTestProvider(func(r *http.Request) (*http.Response, error) {
+		calls++
+		return jsonTestResponse(ergoIMDBSearch), nil
+	})
+	cands, err := p.SearchSubtitles("/media/x/y.mkv", "Ergo Proxy", nil, "", "series")
+	if err != nil || cands != nil || calls != 0 {
+		t.Fatalf("got (%v, %v) after %d calls, want (nil, nil) after 0", cands, err, calls)
+	}
+}
+
+func TestSubsourceDownloadCandidate(t *testing.T) {
+	_, video := seasonDir(t, 9, 10)
+	pack := subsourceTestPack(t, "Arigatou.Ergo.Proxy.Ep10.[x264.AAC].srt:EP10-SUB")
+	calls := 0
+	p := subsourceTestProvider(func(r *http.Request) (*http.Response, error) {
+		calls++
+		if !strings.HasSuffix(r.URL.Path, "/subtitles/339735/download") {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		return bodyTestResponse(http.StatusOK, "application/zip", pack), nil
+	})
+	name, err := p.DownloadCandidate("339735", video)
+	if err != nil || name != "[Judas] Ergo Proxy - 10.srt" {
+		t.Fatalf("got (%q, %v)", name, err)
+	}
+	srt, _ := os.ReadFile(strings.TrimSuffix(video, ".mkv") + ".srt")
+	if string(srt) != "EP10-SUB" {
+		t.Fatalf("subtitle = %q", srt)
+	}
+	if _, err := p.DownloadCandidate("not-a-number", video); err == nil {
+		t.Fatal("bad handle accepted")
+	}
+	if calls != 1 {
+		t.Fatalf("bad handle made %d HTTP calls, want 1", calls)
+	}
+}
+
+func TestSubsourceLanguage(t *testing.T) {
+	for name, want := range map[string]string{
+		"english": "en", "german": "de", "french": "fr", "spanish": "es",
+		"italian": "it", "dutch": "nl", "portuguese": "pt", "russian": "ru",
+		"farsi_persian": "farsi", "": "und",
+	} {
+		if got := subsourceLanguage(name); got != want {
+			t.Errorf("subsourceLanguage(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

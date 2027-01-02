@@ -376,6 +376,111 @@ func (p *subsourceProvider) FetchSubtitle(videoPath, show string, keywords []str
 	return false, "none"
 }
 
+// SearchSubtitles feeds the interactive picker. SubSource searches anchor on
+// the IMDb id like wyzie's: without one there is no season-level entry to
+// search, so the picker offers nothing rather than a fuzzy title guess.
+func (p *subsourceProvider) SearchSubtitles(videoPath, show string, keywords []string, imdbID, mediaType string) ([]SubtitleCandidate, error) {
+	if imdbID == "" {
+		return nil, nil
+	}
+	stem := episodeStem(videoPath)
+	season, _, hasSE := parseSeasonEpisode(stem)
+	selSeason := -2
+	switch {
+	case mediaType == "movie":
+		selSeason = -1
+	case hasSE:
+		selSeason = season
+	}
+	entries, err := p.searchMovies(imdbID, show, selSeason)
+	if err != nil || len(entries) == 0 {
+		return nil, err
+	}
+	movieID := 0
+	if v, ok := entries[0]["movieId"].(float64); ok {
+		movieID = int(v)
+	}
+	if movieID == 0 {
+		return nil, nil
+	}
+	rows, err := p.fetchRows(movieID)
+	if err != nil {
+		return nil, err
+	}
+	var out []SubtitleCandidate
+	for _, r := range rows {
+		id := rowID(r)
+		if id == 0 {
+			continue
+		}
+		lang, _ := r["language"].(string)
+		downloads := 0
+		if d, ok := r["downloads"].(float64); ok {
+			downloads = int(d)
+		}
+		out = append(out, SubtitleCandidate{
+			Provider:  "subsource",
+			Language:  subsourceLanguage(lang),
+			Name:      releaseName(r),
+			Downloads: downloads,
+			Format:    "srt",
+			Token:     "subsource:" + strconv.Itoa(id),
+		})
+	}
+	return out, nil
+}
+
+// DownloadCandidate downloads the picker's pick and saves it next to the
+// video. The handle is the row's subtitleId; the download is a ZIP, so the
+// archive decides which member the episode takes (extractSubsourceSRT).
+func (p *subsourceProvider) DownloadCandidate(handle, videoPath string) (string, error) {
+	id, err := strconv.Atoi(strings.TrimSpace(handle))
+	if err != nil || id <= 0 {
+		return "", errors.New("invalid subtitle id")
+	}
+	data, err := p.downloadZIP(id)
+	if err != nil {
+		return "", err
+	}
+	srt, err := extractSubsourceSRT(data, episodeStem(videoPath))
+	if err != nil {
+		return "", err
+	}
+	outPath := strings.TrimSuffix(videoPath, filepath.Ext(videoPath)) + ".srt"
+	if err := os.WriteFile(outPath, srt, 0o644); err != nil {
+		return "", err
+	}
+	return filepath.Base(outPath), nil
+}
+
+// subsourceLanguage maps SubSource's spelled-out language names to ISO
+// 639-1. Unknown names keep their first word (before "_"), so a language the
+// map does not know still shows something readable instead of "und".
+func subsourceLanguage(name string) string {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "english":
+		return "en"
+	case "german":
+		return "de"
+	case "french":
+		return "fr"
+	case "spanish":
+		return "es"
+	case "italian":
+		return "it"
+	case "dutch":
+		return "nl"
+	case "portuguese":
+		return "pt"
+	case "russian":
+		return "ru"
+	case "":
+		return "und"
+	}
+	word, _, _ := strings.Cut(strings.ToLower(name), "_")
+	return word
+}
+
 // extractSubsourceSRT returns the .srt member matching the stem's episode.
 // Members are matched on parseEpisodeRef first and the pack's "EpNN" token
 // second (see epMemberRe); the ZIP belongs to the searched season, so the
