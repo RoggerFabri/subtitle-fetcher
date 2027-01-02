@@ -218,7 +218,9 @@ func TestSubsourceTextFallback(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/subtitles"):
 			return jsonTestResponse(`{"success":true,"data":[{"subtitleId":7,"language":"english","releaseInfo":["Peppa.Pig.Ep05.srt"]}],"pagination":{"page":1,"pages":1}}`), nil
 		case strings.HasSuffix(r.URL.Path, "/download"):
-			return bodyTestResponse(http.StatusOK, "application/zip", subsourceTestPack(t, "Peppa.Pig.Ep05.srt:PEPPA-SUB")), nil
+			// The video is episode 06 (last of 4, 5, 6); the pack member must
+			// match it — a mismatched lone member is rejected, not written.
+			return bodyTestResponse(http.StatusOK, "application/zip", subsourceTestPack(t, "Peppa.Pig.Ep06.srt:PEPPA-SUB")), nil
 		}
 		return jsonTestResponse(`{"success":false}`), nil
 	})
@@ -378,5 +380,63 @@ func TestSubsourceLanguage(t *testing.T) {
 		if got := subsourceLanguage(name); got != want {
 			t.Errorf("subsourceLanguage(%q) = %q, want %q", name, got, want)
 		}
+	}
+}
+
+// A listed row whose download is gone (404) is a verdict on that link only:
+// the next ranked link must still be tried, and an all-dead run is "none",
+// not "error" (errors burn the retry ladder, dead links must not).
+func TestSubsourceDeadLinkTriesNext(t *testing.T) {
+	_, video := seasonDir(t, 9, 10)
+	p := subsourceTestProvider(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/movies/search"):
+			return jsonTestResponse(ergoIMDBSearch), nil
+		case strings.HasSuffix(r.URL.Path, "/subtitles"):
+			return jsonTestResponse(`{"success":true,"data":[
+ {"subtitleId":1,"language":"english","releaseInfo":["Arigatou.Ergo.Proxy.480p"]},
+ {"subtitleId":2,"language":"english","releaseInfo":["Arigatou.Ergo.Proxy.720p"]}],
+ "pagination":{"page":1,"pages":1}}`), nil
+		case strings.HasSuffix(r.URL.Path, "/download"):
+			if strings.Contains(r.URL.Path, "/1/") {
+				return bodyTestResponse(http.StatusNotFound, "application/json", []byte(`{"error":"not found"}`)), nil
+			}
+			return bodyTestResponse(http.StatusOK, "application/zip", subsourceTestPack(t, "Arigatou.Ergo.Proxy.Ep10.srt:GOOD")), nil
+		}
+		return jsonTestResponse(`{"success":false}`), nil
+	})
+	ok, outcome := p.FetchSubtitle(video, "Ergo Proxy", nil, "0791205", "series", &sync.Mutex{})
+	if !ok || outcome != "" {
+		t.Fatalf("got (%v, %q), want (true, \"\") after the dead first link", ok, outcome)
+	}
+	srt, _ := os.ReadFile(strings.TrimSuffix(video, ".mkv") + ".srt")
+	if string(srt) != "GOOD" {
+		t.Fatalf("subtitle = %q", srt)
+	}
+}
+
+// A lone ZIP member naming a different episode must not be written as the
+// target's subtitle: the fallback takes a single member only when no parser
+// reads an episode from it (the shared extractSRTForStem rule).
+func TestSubsourceSingleMismatchedMemberRejected(t *testing.T) {
+	_, video := seasonDir(t, 9, 10)
+	pack := subsourceTestPack(t, "Arigatou.Ergo.Proxy.Ep23.[x264.AAC].srt:WRONG")
+	p := subsourceTestProvider(func(r *http.Request) (*http.Response, error) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/movies/search"):
+			return jsonTestResponse(ergoIMDBSearch), nil
+		case strings.HasSuffix(r.URL.Path, "/subtitles"):
+			return jsonTestResponse(`{"success":true,"data":[{"subtitleId":5,"language":"english","releaseInfo":["Arigatou.Ergo.Proxy.480p"]}],"pagination":{"page":1,"pages":1}}`), nil
+		case strings.HasSuffix(r.URL.Path, "/download"):
+			return bodyTestResponse(http.StatusOK, "application/zip", pack), nil
+		}
+		return jsonTestResponse(`{"success":false}`), nil
+	})
+	ok, outcome := p.FetchSubtitle(video, "Ergo Proxy", nil, "0791205", "series", &sync.Mutex{})
+	if ok || outcome != "error" {
+		t.Fatalf("got (%v, %q), want (false, error)", ok, outcome)
+	}
+	if _, err := os.ReadFile(strings.TrimSuffix(video, ".mkv") + ".srt"); err == nil {
+		t.Fatal("wrong-episode subtitle was written")
 	}
 }

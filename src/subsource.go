@@ -260,7 +260,27 @@ func (p *subsourceProvider) fetchRows(movieID int) ([]map[string]any, error) {
 }
 
 func (p *subsourceProvider) downloadZIP(subtitleID int) ([]byte, error) {
-	return p.get(fmt.Sprintf("/subtitles/%d/download", subtitleID), nil)
+	u, err := url.Parse(fmt.Sprintf("%s/subtitles/%d/download", p.base, subtitleID))
+	if err != nil {
+		return nil, errors.New("invalid request URL")
+	}
+	req, err := http.NewRequestWithContext(p.requestContext(), http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, errors.New("invalid request")
+	}
+	resp, body, err := p.do(req)
+	if err != nil {
+		return nil, err
+	}
+	// A listed row whose subtitle is gone is a verdict on that link only;
+	// the caller tries the next ranked one.
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, errSubsourceEmptyLink
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return body, nil
 }
 
 // releaseName is the row's first release-info string: the only place an
@@ -522,7 +542,13 @@ func extractSubsourceSRT(data []byte, stem string) ([]byte, error) {
 		}
 	}
 	if chosen == nil && count == 1 {
-		chosen = first
+		// A lone member stands in only when no parser reads an episode from
+		// it: a member naming a different episode must never be written as
+		// the target's subtitle (the shared extractSRTForStem rule).
+		base := filepath.Base(first.Name)
+		if !parseEpisodeRef(base).ok && epMemberRe.FindStringSubmatch(base) == nil {
+			chosen = first
+		}
 	}
 	if chosen == nil {
 		return nil, fmt.Errorf("no matching .srt file in ZIP")
